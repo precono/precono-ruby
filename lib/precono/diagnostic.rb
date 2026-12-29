@@ -8,18 +8,20 @@ module Precono
   # +unmapped+ and written back at the top level on serialization.
   class Diagnostic < Data.define(
     :schema_version, :code, :severity, :message, :source,
-    :status, :location, :notes, :related, :correlation_id, :metadata, :unmapped
+    :status, :location, :notes, :related, :correlation_id, :metadata,
+    :jsonld_context, :jsonld_type, :jsonld_id, :unmapped
   )
     KNOWN_KEYS = %w[
       schema_version code severity message source status location notes
-      related correlation_id metadata unmapped
+      related correlation_id metadata @context @type @id unmapped
     ].freeze
 
     def initialize(
       schema_version: Precono::SCHEMA_VERSION,
       code:, severity:, message:, source:,
       status: nil, location: nil, notes: nil, related: nil,
-      correlation_id: nil, metadata: nil, unmapped: nil
+      correlation_id: nil, metadata: nil,
+      jsonld_context: nil, jsonld_type: nil, jsonld_id: nil, unmapped: nil
     )
       loc = normalize_location(location)
       rel = normalize_related(related)
@@ -40,6 +42,9 @@ module Precono
       end
       raw["correlation_id"] = correlation_id unless correlation_id.nil?
       raw["metadata"] = metadata unless metadata.nil?
+      raw["@context"] = jsonld_context unless jsonld_context.nil?
+      raw["@type"] = jsonld_type unless jsonld_type.nil?
+      raw["@id"] = jsonld_id unless jsonld_id.nil?
       raw["unmapped"] = unmapped if !unmapped.nil? && !unmapped.is_a?(Hash)
       unknown.each { |key, value| raw[key] = value unless KNOWN_KEYS.include?(key) }
 
@@ -58,6 +63,9 @@ module Precono
         related: DeepFreeze.call(rel),
         correlation_id: DeepFreeze.call(correlation_id),
         metadata: DeepFreeze.call(metadata),
+        jsonld_context: DeepFreeze.call(jsonld_context),
+        jsonld_type: DeepFreeze.call(jsonld_type),
+        jsonld_id: DeepFreeze.call(jsonld_id),
         unmapped: DeepFreeze.call(unknown)
       )
     end
@@ -87,6 +95,9 @@ module Precono
         related: related,
         correlation_id: input["correlation_id"],
         metadata: input["metadata"],
+        jsonld_context: input["@context"],
+        jsonld_type: input["@type"],
+        jsonld_id: input["@id"],
         unmapped: unmapped
       )
     end
@@ -112,6 +123,9 @@ module Precono
       out["related"] = related.map(&:to_h) unless related.nil?
       out["correlation_id"] = correlation_id unless correlation_id.nil?
       out["metadata"] = metadata unless metadata.nil?
+      out["@context"] = jsonld_context unless jsonld_context.nil?
+      out["@type"] = jsonld_type unless jsonld_type.nil?
+      out["@id"] = jsonld_id unless jsonld_id.nil?
       unmapped.each { |key, value| out[key] = value unless KNOWN_KEYS.include?(key) }
       out
     end

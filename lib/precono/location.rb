@@ -1,26 +1,52 @@
 # frozen_string_literal: true
 
 module Precono
-  # Where a diagnostic applies within a document or input.
-  class Location < Data.define(:document, :element_id, :line, :column, :span)
-    def initialize(document: nil, element_id: nil, line: nil, column: nil, span: nil)
-      span_value = normalize_span(span)
+  # An abstract, platform-neutral locator for a diagnostic or event: artifact
+  # URI reference, range of positions, pointer with pointer_scheme, symbol,
+  # context snippet, and namespaced extension attributes. At least one locating
+  # facet must be present.
+  class Location < Data.define(
+    :artifact, :range, :pointer, :pointer_scheme, :symbol, :context,
+    :jsonld_context, :jsonld_type, :jsonld_id, :unmapped
+  )
+    KNOWN_KEYS = %w[
+      artifact range pointer pointer_scheme symbol context
+      @context @type @id unmapped
+    ].freeze
+
+    def initialize(
+      artifact: nil, range: nil, pointer: nil, pointer_scheme: nil, symbol: nil, context: nil,
+      jsonld_context: nil, jsonld_type: nil, jsonld_id: nil, unmapped: nil
+    )
+      range_value = normalize_range(range)
+      unknown = unmapped.is_a?(Hash) ? Validator.stringify_keys(unmapped) : {}
+
       raw = {}
-      raw["document"] = document unless document.nil?
-      raw["element_id"] = element_id unless element_id.nil?
-      raw["line"] = line unless line.nil?
-      raw["column"] = column unless column.nil?
-      raw["span"] = span_value.is_a?(Span) ? span_value.to_h : span unless span.nil?
+      raw["artifact"] = artifact unless artifact.nil?
+      raw["range"] = range_value.is_a?(Range) ? range_value.to_h : range unless range.nil?
+      raw["pointer"] = pointer unless pointer.nil?
+      raw["pointer_scheme"] = pointer_scheme unless pointer_scheme.nil?
+      raw["symbol"] = symbol unless symbol.nil?
+      raw["context"] = context unless context.nil?
+      raw["@context"] = jsonld_context unless jsonld_context.nil?
+      raw["@type"] = jsonld_type unless jsonld_type.nil?
+      raw["@id"] = jsonld_id unless jsonld_id.nil?
+      unknown.each { |key, value| raw[key] = value unless KNOWN_KEYS.include?(key) }
 
       violations = Precono.validate("location", raw)
       raise ValidationError.new(violations) unless violations.empty?
 
       super(
-        document: DeepFreeze.call(document),
-        element_id: DeepFreeze.call(element_id),
-        line: line,
-        column: column,
-        span: span_value
+        artifact: DeepFreeze.call(artifact),
+        range: range_value,
+        pointer: DeepFreeze.call(pointer),
+        pointer_scheme: DeepFreeze.call(pointer_scheme),
+        symbol: DeepFreeze.call(symbol),
+        context: DeepFreeze.call(context),
+        jsonld_context: DeepFreeze.call(jsonld_context),
+        jsonld_type: DeepFreeze.call(jsonld_type),
+        jsonld_id: DeepFreeze.call(jsonld_id),
+        unmapped: DeepFreeze.call(unknown)
       )
     end
 
@@ -29,15 +55,24 @@ module Precono
       violations = Precono.validate("location", input)
       raise ValidationError.new(violations) unless violations.empty?
 
-      span = if input.key?("span")
-               Span.new(**{ :start => input["span"]["start"], :end => input["span"]["end"] })
-             end
+      range = input.key?("range") ? Range.from_hash(input["range"]) : nil
+      unmapped = {}
+      input.each do |key, value|
+        unmapped[key] = value unless KNOWN_KEYS.include?(key)
+      end
+      input["unmapped"].each { |key, value| unmapped[key] = value } if input["unmapped"].is_a?(Hash)
+
       new(
-        document: input["document"],
-        element_id: input["element_id"],
-        line: input["line"],
-        column: input["column"],
-        span: span
+        artifact: input["artifact"],
+        range: range,
+        pointer: input["pointer"],
+        pointer_scheme: input["pointer_scheme"],
+        symbol: input["symbol"],
+        context: input["context"],
+        jsonld_context: input["@context"],
+        jsonld_type: input["@type"],
+        jsonld_id: input["@id"],
+        unmapped: unmapped
       )
     end
 
@@ -50,22 +85,31 @@ module Precono
 
     def to_h
       out = {}
-      out["document"] = document unless document.nil?
-      out["element_id"] = element_id unless element_id.nil?
-      out["line"] = line unless line.nil?
-      out["column"] = column unless column.nil?
-      out["span"] = span.to_h if span
+      out["artifact"] = artifact unless artifact.nil?
+      out["range"] = range.to_h if range
+      out["pointer"] = pointer unless pointer.nil?
+      out["pointer_scheme"] = pointer_scheme unless pointer_scheme.nil?
+      out["symbol"] = symbol unless symbol.nil?
+      out["context"] = context unless context.nil?
+      out["@context"] = jsonld_context unless jsonld_context.nil?
+      out["@type"] = jsonld_type unless jsonld_type.nil?
+      out["@id"] = jsonld_id unless jsonld_id.nil?
+      unmapped.each { |key, value| out[key] = value unless KNOWN_KEYS.include?(key) }
       out
+    end
+
+    def to_json(*_args)
+      JSON.generate(to_h)
     end
 
     private
 
-    def normalize_span(span)
-      return span if span.nil? || span.is_a?(Span)
-      return span unless span.is_a?(Hash)
-
-      hash = Validator.stringify_keys(span)
-      Span.new(**{ :start => hash["start"], :end => hash["end"] })
+    def normalize_range(value)
+      case value
+      when nil, Range then value
+      when Hash then Range.from_hash(value)
+      else value
+      end
     end
   end
 end

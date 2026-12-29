@@ -71,6 +71,26 @@ RSpec.describe "Precono conformance testsuite" do
     end
   end
 
+  describe "jsonld vectors" do
+    vectors["jsonld"]["cases"].each do |kase|
+      it "round-trips JSON-LD keywords for #{kase['id']}" do
+        klass = parsers.fetch(kase["target"])
+        model = klass.from_hash(kase["input"])
+        expect(model.to_h).to eq(kase["output"])
+        expect(model.unmapped).to eq({})
+        expect(klass.from_hash(kase["output"]).to_h).to eq(kase["output"])
+      end
+    end
+  end
+
+  describe "canonical vectors" do
+    vectors["canonical"]["cases"].each do |kase|
+      it "canonicalizes #{kase['id']}" do
+        expect(Precono.canonical_json(kase["input"])).to eq(kase["output"])
+      end
+    end
+  end
+
   describe "enum vectors" do
     vectors["enums"]["enums"].each do |name, entry|
       it "exposes the #{name} vocabulary" do

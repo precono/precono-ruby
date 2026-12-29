@@ -19,9 +19,9 @@ RSpec.describe Precono::Diagnostic do
       message: "Unexpected token at line 1",
       source: "acme"
     )
-    expect(diagnostic.schema_version).to eq("0.1.0")
+    expect(diagnostic.schema_version).to eq("0.2.0")
     expect(diagnostic).to be_frozen
-    expect(diagnostic.to_h).to eq("schema_version" => "0.1.0", "code" => "ACME_PARSE_ERROR",
+    expect(diagnostic.to_h).to eq("schema_version" => "0.2.0", "code" => "ACME_PARSE_ERROR",
                                   "severity" => "error", "message" => "Unexpected token at line 1",
                                   "source" => "acme")
   end
@@ -44,14 +44,17 @@ RSpec.describe Precono::Diagnostic do
   it "parses nested location, related diagnostics and notes" do
     diagnostic = described_class.from_hash(
       minimal.merge(
-        "location" => { "document" => "sources/a.adoc", "line" => 3, "span" => { "start" => 0, "end" => 4 } },
+        "location" => {
+          "artifact" => "sources/a.adoc",
+          "range" => { "start" => { "offset" => 0 }, "end" => { "offset" => 4 } }
+        },
         "related" => [{ "code" => "ACME_ITEM_NOT_FOUND", "message" => "See also" }],
         "notes" => ["Note one."]
       )
     )
     expect(diagnostic.location).to be_a(Precono::Location)
-    expect(diagnostic.location.span).to be_a(Precono::Span)
-    expect(diagnostic.location.span.end).to eq(4)
+    expect(diagnostic.location.range).to be_a(Precono::Range)
+    expect(diagnostic.location.range.end.offset).to eq(4)
     expect(diagnostic.related.first).to be_a(Precono::RelatedDiagnostic)
     expect(diagnostic.related.first.code).to eq("ACME_ITEM_NOT_FOUND")
     expect(diagnostic.notes).to eq(["Note one."])
@@ -60,7 +63,7 @@ RSpec.describe Precono::Diagnostic do
   it "captures unknown fields in unmapped and writes them back at the top level" do
     diagnostic = described_class.from_hash(minimal.merge("future_flag" => true, "unmapped" => { "alpha" => 1 }))
     expect(diagnostic.unmapped).to eq("future_flag" => true, "alpha" => 1)
-    expect(diagnostic.to_h).to eq(minimal.merge("schema_version" => "0.1.0", "future_flag" => true, "alpha" => 1))
+    expect(diagnostic.to_h).to eq(minimal.merge("schema_version" => "0.2.0", "future_flag" => true, "alpha" => 1))
     expect(diagnostic.to_h).not_to have_key("unmapped")
   end
 

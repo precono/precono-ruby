@@ -4,17 +4,18 @@ module Precono
   # A telemetry event emitted on a Precono channel.
   class LogEvent < Data.define(
     :schema_version, :timestamp, :channel, :level, :message, :attributes,
-    :correlation_id, :unmapped
+    :correlation_id, :jsonld_context, :jsonld_type, :jsonld_id, :unmapped
   )
     KNOWN_KEYS = %w[
       schema_version timestamp channel level message attributes
-      correlation_id unmapped
+      correlation_id @context @type @id unmapped
     ].freeze
 
     def initialize(
       schema_version: Precono::SCHEMA_VERSION,
       timestamp:, channel:, level:,
-      message: nil, attributes: nil, correlation_id: nil, unmapped: nil
+      message: nil, attributes: nil, correlation_id: nil,
+      jsonld_context: nil, jsonld_type: nil, jsonld_id: nil, unmapped: nil
     )
       unknown = unmapped.is_a?(Hash) ? Validator.stringify_keys(unmapped) : {}
 
@@ -27,6 +28,9 @@ module Precono
       raw["message"] = message unless message.nil?
       raw["attributes"] = attributes unless attributes.nil?
       raw["correlation_id"] = correlation_id unless correlation_id.nil?
+      raw["@context"] = jsonld_context unless jsonld_context.nil?
+      raw["@type"] = jsonld_type unless jsonld_type.nil?
+      raw["@id"] = jsonld_id unless jsonld_id.nil?
       raw["unmapped"] = unmapped if !unmapped.nil? && !unmapped.is_a?(Hash)
       unknown.each { |key, value| raw[key] = value unless KNOWN_KEYS.include?(key) }
 
@@ -41,6 +45,9 @@ module Precono
         message: DeepFreeze.call(message),
         attributes: DeepFreeze.call(attributes),
         correlation_id: DeepFreeze.call(correlation_id),
+        jsonld_context: DeepFreeze.call(jsonld_context),
+        jsonld_type: DeepFreeze.call(jsonld_type),
+        jsonld_id: DeepFreeze.call(jsonld_id),
         unmapped: DeepFreeze.call(unknown)
       )
     end
@@ -62,6 +69,9 @@ module Precono
         message: input["message"],
         attributes: input["attributes"],
         correlation_id: input["correlation_id"],
+        jsonld_context: input["@context"],
+        jsonld_type: input["@type"],
+        jsonld_id: input["@id"],
         unmapped: unmapped
       )
     end
@@ -83,6 +93,9 @@ module Precono
       out["message"] = message unless message.nil?
       out["attributes"] = attributes unless attributes.nil?
       out["correlation_id"] = correlation_id unless correlation_id.nil?
+      out["@context"] = jsonld_context unless jsonld_context.nil?
+      out["@type"] = jsonld_type unless jsonld_type.nil?
+      out["@id"] = jsonld_id unless jsonld_id.nil?
       unmapped.each { |key, value| out[key] = value unless KNOWN_KEYS.include?(key) }
       out
     end
