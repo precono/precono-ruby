@@ -27,3 +27,45 @@ jobs:
         run: bundle exec rspec
       - name: Build gem
         run: gem build precono.gemspec
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - name: Build the platform-independent gem
+        run: gem build precono.gemspec
+      - name: Verify the gem is pure Ruby (no native extensions, no runtime dependencies)
+        run: |
+          ruby -e '
+            spec = Gem::Specification.load("precono.gemspec")
+            abort "expected platform ruby" unless spec.platform == Gem::Platform::RUBY
+            abort "unexpected native extensions" unless spec.extensions.empty?
+            abort "unexpected runtime dependencies" unless spec.runtime_dependencies.empty?
+            abort "schema missing from gem" unless spec.files.any? { |f| f.end_with?("precono-schema/schema/enums.json") }
+            puts "#{spec.full_name}.gem: platform=#{spec.platform} extensions=#{spec.extensions.size} runtime_deps=#{spec.runtime_dependencies.size}"
+          '
+      - name: Install the built gem in a clean GEM_HOME and smoke-test it
+        run: |
+          GEM_HOME="$RUNNER_TEMP/gem" gem install --no-document --local precono-*.gem
+          GEM_HOME="$RUNNER_TEMP/gem" \
+          GEM_PATH="$RUNNER_TEMP/gem" \
+          ruby -e '
+            require "precono"
+            diagnostic = Precono::Diagnostic.new(
+              code: "ACME_PARSE_ERROR", severity: "error",
+              message: "m", source: "acme"
+            )
+            abort "unexpected validation errors" unless Precono.validate("diagnostic", diagnostic.to_h).empty?
+            puts "installed precono #{Precono::VERSION}: #{diagnostic.to_json}"
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: precono-gem
+          path: precono-*.gem
+          if-no-files-found: error

@@ -129,6 +129,26 @@ Build the gem:
 
   gem build precono.gemspec
 
+== Packaging and distribution
+
+The gem is pure Ruby: stdlib only (the single +require+ is +json+), no native
+extensions, no runtime dependencies, and +spec.platform+ is
++Gem::Platform::RUBY+. There are therefore no platform-specific gem variants
+to build or publish: +gem build precono.gemspec+ produces one
+platform-independent +precono-<version>.gem+ that installs on every Ruby
+platform.
+
+The JSON Schema contract from the +precono-schema/+ submodule is shipped
+inside the gem under +precono-schema/schema/+ so runtime validation needs no
+external files.
+
+CI builds the gem and uploads it as the +precono-gem+ workflow artifact. The
+Release workflow (+.github/workflows/release.yml+) runs
++rubygems/release-gem@v1+ (Trusted Publishing over OIDC, no API key secret),
+which builds +pkg/precono-<version>.gem+, pushes the release tag, and
+publishes the gem to RubyGems; the same gem is then attached to the GitHub
+release.
+
 == License
 
 MIT
