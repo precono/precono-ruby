@@ -43,15 +43,17 @@ unless defined?(Data)
 end
 
 module Precono
-  SCHEMA_VERSION = "0.1.0"
+  SCHEMA_VERSION = "0.2.0"
 
   autoload :DeepFreeze, File.expand_path("precono/deep_freeze", __dir__)
   autoload :Schema, File.expand_path("precono/schema", __dir__)
   autoload :Violation, File.expand_path("precono/violation", __dir__)
   autoload :ValidationError, File.expand_path("precono/validation_error", __dir__)
   autoload :Validator, File.expand_path("precono/validator", __dir__)
-  autoload :Span, File.expand_path("precono/span", __dir__)
+  autoload :Position, File.expand_path("precono/position", __dir__)
+  autoload :Range, File.expand_path("precono/range", __dir__)
   autoload :Location, File.expand_path("precono/location", __dir__)
+  autoload :CanonicalJson, File.expand_path("precono/canonical_json", __dir__)
   autoload :RelatedDiagnostic, File.expand_path("precono/related_diagnostic", __dir__)
   autoload :Diagnostic, File.expand_path("precono/diagnostic", __dir__)
   autoload :Diagnostics, File.expand_path("precono/diagnostics", __dir__)
@@ -66,6 +68,11 @@ module Precono
     # Returns an array of Precono::Violation.
     def validate(target, input)
       Validator.new.validate(target, input)
+    end
+
+    # RFC 8785 (JCS) canonical JSON of a JSON-shaped value.
+    def canonical_json(value)
+      CanonicalJson.call(value)
     end
 
     # Validate a profile fragment (metaschema + namespace lint rules).

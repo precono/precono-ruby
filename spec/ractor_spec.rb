@@ -14,10 +14,10 @@ RSpec.describe "Ractor safety" do
       "message" => "Unresolved cross-reference.",
       "source" => "globex",
       "location" => {
-        "document" => "sources/a.adoc",
-        "line" => 42,
-        "column" => 3,
-        "span" => { "start" => 10, "end" => 20 }
+        "artifact" => "file:///home/user/sources/a.adoc",
+        "range" => { "start" => { "offset" => 10 }, "end" => { "offset" => 20 } },
+        "pointer" => "clause-5",
+        "pointer_scheme" => "element-id"
       },
       "notes" => ["Check the anchor name."],
       "metadata" => { "globex.document_type" => "article" },
@@ -34,7 +34,7 @@ RSpec.describe "Ractor safety" do
   it "produces shareable nested value objects and collections" do
     diagnostic = Precono::Diagnostic.from_hash(diagnostic_hash)
     expect(Ractor.shareable?(diagnostic.location)).to be(true)
-    expect(Ractor.shareable?(diagnostic.location.span)).to be(true)
+    expect(Ractor.shareable?(diagnostic.location.range)).to be(true)
     expect(Ractor.shareable?(diagnostic.notes)).to be(true)
     expect(Ractor.shareable?(diagnostic.metadata)).to be(true)
   end
@@ -78,6 +78,6 @@ RSpec.describe "Ractor safety" do
     end
     violations, schema_version = ractor_value(ractor)
     expect(violations).to be_empty
-    expect(schema_version).to eq("0.1.0")
+    expect(schema_version).to eq("0.2.0")
   end
 end

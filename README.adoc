@@ -42,7 +42,7 @@ Add to your Gemfile:
     message: "Unexpected token at line 1",
     source: "acme"
   )
-  diagnostic.schema_version #=> "0.1.0"
+  diagnostic.schema_version #=> "0.2.0"
   diagnostic.to_json
 
 Construction validates immediately: an invalid enum value, a non-namespaced
@@ -61,8 +61,8 @@ code or a missing required attribute raises +Precono::ValidationError+.
   JSON
 
   parsed.unmapped      #=> {"future_field" => {"a" => 1}}
-  parsed.schema_version #=> "0.1.0"
-  parsed.to_h          #=> {"schema_version"=>"0.1.0", ..., "future_field"=>{"a"=>1}}
+  parsed.schema_version #=> "0.2.0"
+  parsed.to_h          #=> {"schema_version"=>"0.2.0", ..., "future_field"=>{"a"=>1}}
 
 Unknown top-level fields are preserved in +unmapped+; serialization writes
 them back as top-level fields. The literal +unmapped+ key is an input-side
@@ -106,6 +106,35 @@ provider APIs and builds a registry.
   registry.codes      # merged diagnostic-code dictionary
   registry.channels   # declared channels
   registry.validate("diagnostic", diagnostic.to_h)
+
+=== Abstract Location (schema 0.2)
+
+A +Precono::Location+ is an abstract, platform-neutral locator: artifact URI
+reference, range of positions (Unicode scalar-value offset, 1-based line and
+column), pointer with scheme, symbol, context snippet, and namespaced extension
+attributes preserved in +unmapped+:
+
+  location = Precono::Location.from_json(<<~JSON)
+    {
+      "artifact": "file:///home/user/sources/a.adoc",
+      "range": { "start": { "line": 42, "column": 3 }, "end": { "line": 42, "column": 40 } },
+      "pointer": "/sections/clause-5",
+      "pointer_scheme": "json-pointer",
+      "metanorma:element_id": "clause-5"
+    }
+  JSON
+  location.range.start.line       #=> 42
+  location.unmapped               #=> {"metanorma:element_id" => "clause-5"}
+
+=== JSON-LD keywords and canonical JSON
+
+Messages may carry +@context+, +@type+ and +@id+ (exposed as
++jsonld_context+, +jsonld_type+ and +jsonld_id+); they are preserved on
+serialization and never land in +unmapped+.
+
+  Precono.canonical_json({ "b" => 1, "a" => "x" })  #=> "{\"a\":\"x\",\"b\":1}"
+
++Precono.canonical_json+ implements RFC 8785 (JCS) for hashing and signing.
 
 === Ractor safety
 

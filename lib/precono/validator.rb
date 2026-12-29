@@ -17,7 +17,8 @@ module Precono
 
     # Validate a JSON-shaped hash against the schema for +target+.
     def validate(target, input)
-      validate_schema(Schema.document_for(target), input)
+      document = Schema.document_for(target)
+      validate_schema(document, input, "", document)
     end
 
     # Validate a profile fragment: metaschema plus namespace ownership lint.
@@ -35,10 +36,18 @@ module Precono
 
     # Validate +value+ against a JSON Schema node. Returns an array of
     # Precono::Violation.
-    def validate_schema(schema, value, pointer = "")
+    def validate_schema(schema, value, pointer = "", root = nil)
       return [] if schema.nil? || schema == true
 
-      return validate_schema(Schema.resolve_ref(schema["$ref"]), value, pointer) if schema["$ref"]
+      if schema["$ref"]
+        ref = schema["$ref"]
+        if ref.start_with?("#")
+          return validate_schema(resolve_fragment(root, ref), value, pointer, root)
+        end
+
+        loaded = Schema.resolve_ref(ref)
+        return validate_schema(loaded, value, pointer, loaded)
+      end
 
       errors = []
       if schema["type"]
@@ -47,11 +56,11 @@ module Precono
       end
 
       errors << violation(pointer, "enum") if schema.key?("enum") && !schema["enum"].include?(value)
-      errors.concat(validate_object(schema, value, pointer)) if value.is_a?(Hash)
+      errors.concat(validate_object(schema, value, pointer, root)) if value.is_a?(Hash)
 
       if value.is_a?(Array) && schema["items"].is_a?(Hash)
         value.each_with_index do |item, index|
-          errors.concat(validate_schema(schema["items"], item, "#{pointer}/#{index}"))
+          errors.concat(validate_schema(schema["items"], item, "#{pointer}/#{index}", root))
         end
       end
 
@@ -111,11 +120,20 @@ module Precono
 
     private
 
+    def resolve_fragment(root, ref)
+      node = root
+      ref.delete_prefix("#").split("/").reject(&:empty?).each do |token|
+        token = token.gsub("~1", "/").gsub("~0", "~")
+        node = node.is_a?(Hash) ? node[token] : nil
+      end
+      node
+    end
+
     def violation(pointer, keyword)
       Violation.new(pointer: pointer, keyword: keyword)
     end
 
-    def validate_object(schema, value, pointer)
+    def validate_object(schema, value, pointer, root = nil)
       errors = []
       if schema["minProperties"] && value.size < schema["minProperties"]
         errors << violation(pointer, "minProperties")
@@ -129,7 +147,7 @@ module Precono
       properties.each do |prop, sub_schema|
         next unless value.key?(prop)
 
-        errors.concat(validate_schema(sub_schema, value[prop], "#{pointer}/#{prop}"))
+        errors.concat(validate_schema(sub_schema, value[prop], "#{pointer}/#{prop}", root))
       end
 
       extra = schema["additionalProperties"]
@@ -140,7 +158,7 @@ module Precono
           if extra == false
             errors << violation("#{pointer}/#{key}", "additionalProperties")
           else
-            errors.concat(validate_schema(extra, sub_value, "#{pointer}/#{key}"))
+            errors.concat(validate_schema(extra, sub_value, "#{pointer}/#{key}", root))
           end
         end
       end
