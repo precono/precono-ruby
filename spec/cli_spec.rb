@@ -74,6 +74,61 @@ RSpec.describe Precono::CLI do
       expect(described_class.detect_target("other" => true)).to be_nil
       expect(described_class.detect_target([])).to be_nil
     end
+
+    it "uses the canonical precedence on partial documents" do
+      expect(described_class.detect_target("severity" => "error")).to eq("diagnostic")
+      expect(described_class.detect_target("code" => "ACME_X")).to eq("diagnostic")
+      expect(described_class.detect_target("channel" => "acme.parse")).to eq("log_event")
+      expect(described_class.detect_target("timestamp" => "2026-12-29T02:00:00Z")).to eq("log_event")
+      expect(described_class.detect_target("name" => "acme.parse")).to eq("channel")
+      expect(described_class.detect_target("level" => "info", "source" => "acme")).to eq("channel")
+      expect(described_class.detect_target("message" => {})).to eq("stream_envelope")
+      expect(described_class.detect_target("tool" => { "name" => "acme" })).to eq("provenance")
+      expect(described_class.detect_target("input_digest" => {})).to eq("provenance")
+      expect(described_class.detect_target("sampling" => { "rate" => 0.5 })).to eq("policy")
+    end
+  end
+
+  describe "precono schema and version" do
+    it "lists the schema target names" do
+      code, stdout, stderr = run_cli("schema")
+      expect(code).to eq(0)
+      expect(stderr).to eq("")
+      names = stdout.split
+      expect(names).to include("diagnostic", "stream_envelope", "policy", "enums", "dictionary_data", "manifest")
+    end
+
+    it "prints an embedded schema document" do
+      code, stdout, = run_cli("schema", "diagnostic")
+      expect(code).to eq(0)
+      document = JSON.parse(stdout)
+      expect(document["$id"]).to end_with("/schema/0.3/diagnostic.schema.json")
+    end
+
+    it "prints the manifest document" do
+      code, stdout, = run_cli("schema", "manifest")
+      expect(code).to eq(0)
+      expect(JSON.parse(stdout)["schema_version"]).to eq("0.3.0")
+    end
+
+    it "rejects an unknown schema target with exit 2" do
+      code, stdout, stderr = run_cli("schema", "nope")
+      expect(code).to eq(2)
+      expect(stdout).to eq("")
+      expect(stderr).to include("unknown schema target")
+    end
+
+    it "prints the version via --version" do
+      code, stdout, = run_cli("--version")
+      expect(code).to eq(0)
+      expect(stdout.strip).to eq(Precono::VERSION)
+    end
+
+    it "prints the version via the version command" do
+      code, stdout, = run_cli("version")
+      expect(code).to eq(0)
+      expect(stdout.strip).to eq(Precono::VERSION)
+    end
   end
 
   describe "precono validate" do

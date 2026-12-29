@@ -7,7 +7,8 @@ module Precono
   # Ractors.
   class Schema
     ROOT = File.expand_path("../..", __dir__).freeze
-    SCHEMA_DIR = File.join(ROOT, "precono-schema", "schema").freeze
+    SCHEMA_ROOT = File.join(ROOT, "precono-schema").freeze
+    SCHEMA_DIR = File.join(SCHEMA_ROOT, "schema").freeze
 
     def self.load_schema(filename)
       DeepFreeze.call(JSON.parse(File.read(File.join(SCHEMA_DIR, filename))))
@@ -27,6 +28,8 @@ module Precono
     STREAM_ENVELOPE = load_schema("stream_envelope.schema.json")
     POLICY = load_schema("policy.schema.json")
     ENUMS_DOC = load_enums
+    MANIFEST = DeepFreeze.call(JSON.parse(File.read(File.join(SCHEMA_ROOT, "manifest.json"))))
+    EXTRA_TARGETS = %w[enums dictionary_data manifest].freeze
 
     BY_FILE = {
       "diagnostic.schema.json" => DIAGNOSTIC,
@@ -62,6 +65,27 @@ module Precono
 
     def self.enum_values(name)
       ENUMS_DOC.fetch("enums").fetch(name.to_s).fetch("values")
+    end
+
+    # Names accepted by `precono schema NAME`: the manifest schema targets plus
+    # enums, dictionary_data and manifest.
+    def self.schema_target_names
+      MANIFEST.fetch("schemas").keys + EXTRA_TARGETS
+    end
+
+    # Filesystem path of an embedded schema target, or nil when unknown.
+    def self.schema_target_path(name)
+      case name
+      when "manifest"
+        File.join(SCHEMA_ROOT, "manifest.json")
+      when "enums"
+        File.join(SCHEMA_ROOT, MANIFEST.dig("vocabulary", "enums"))
+      when "dictionary_data"
+        File.join(SCHEMA_ROOT, MANIFEST.dig("vocabulary", "dictionary"))
+      else
+        relative = MANIFEST.fetch("schemas")[name]
+        relative && File.join(SCHEMA_ROOT, relative)
+      end
     end
   end
 end
