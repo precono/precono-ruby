@@ -22,7 +22,9 @@ The name comes from Latin _praeco_ — herald.
   +Precono::STATUSES+) loaded from the schema repository.
 * Per-library profile fragments: +Precono.validate_profile+ and
   +Precono::Registry+ (code namespace ownership, extension declarations).
-* Stdlib only: the only require is +json+; no runtime dependencies.
+* Stdlib only: uses +json+ (and +optparse+ in the CLI); no runtime dependencies.
+* Newline-delimited JSON helpers (+to_jsonl+ / +from_jsonl+) for diagnostic
+  and log-event streams, and a +precono+ command-line tool.
 
 == Installation
 
@@ -94,6 +96,24 @@ failed +keyword+ (+required+, +enum+, +pattern+, +type+, +minimum+,
   collection = Precono::Diagnostics.from_hash({ "diagnostics" => [parsed] })
   collection.to_json
 
+=== JSONL streams
+
+Diagnostics and log events can be streamed as newline-delimited JSON: one
+canonical (RFC 8785) JSON object per line, each line terminated by LF.
+
+  stream = Precono::Diagnostics.to_jsonl([parsed, diagnostic])
+  Precono::Diagnostics.from_jsonl(stream)  #=> [parsed, diagnostic]
+
+  Precono::LogEvent.to_jsonl([event])      # accepts an array or a single event
+  Precono::LogEvent.from_jsonl(event_stream)
+
++Diagnostics.to_jsonl+ accepts a +Precono::Diagnostics+ collection, an array
+of +Precono::Diagnostic+ (or plain hashes), or a single diagnostic.
++from_jsonl+ ignores blank lines and parses each line with +from_json+
+semantics: +schema_version+ defaults to the current version, unknown
+top-level fields are preserved in +unmapped+ and written back on
+serialization, and invalid lines raise +Precono::ValidationError+.
+
 === Profiles and registry
 
 A library declares a profile fragment (its +source+, code prefixes, code
@@ -136,6 +156,43 @@ serialization and never land in +unmapped+.
 
 +Precono.canonical_json+ implements RFC 8785 (JCS) for hashing and signing.
 
+=== Command-line interface
+
+The gem ships a +precono+ executable for validating and canonicalizing
+Precono JSON documents.
+
+Validate documents. The message type is detected from the document fields:
++diagnostics+ is a +Diagnostics+ payload; +channel+ plus +timestamp+ is a
++LogEvent+; +severity+ plus +code+ is a +Diagnostic+; +name+ plus +level+
+plus +source+ is a +Channel+.
+
+  precono validate FILE...
+
+Each violation is printed on its own line as
++FILE: pointer [keyword]+ (with the violation message appended when
+present), and the command exits non-zero when any document is invalid.
+
+Validate against a profile registry (source ownership, code namespace and
+declared metadata extensions); the profile files themselves are also linted,
+including their declared channels and extensions. +--profile+ and
++--registry+ are both repeatable and each accepts a profile
+fragment, an array of fragments, or a registry object with a +profiles+
+map; all profiles are combined into one registry:
+
+  precono validate --profile acme.json --registry profiles.json message.json
+
+Each +Diagnostics+ payload is checked item by item against the registry,
+with pointers relative to the collection (+/diagnostics/<index>/...+). When
+no +FILE+ is given, the profile files are only linted.
+
+Canonicalize a JSON document (RFC 8785, for hashing and signing):
+
+  precono canonicalize FILE
+
+Run +precono --help+ or +precono COMMAND --help+ for usage. Exit status: 0
+on success, 1 for validation or JSON errors, 2 for usage or file-access
+errors.
+
 === Ractor safety
 
 All model instances are frozen and shareable: send them to another Ractor,
@@ -160,7 +217,7 @@ Build the gem:
 
 == Packaging and distribution
 
-The gem is pure Ruby: stdlib only (the single +require+ is +json+), no native
+The gem is pure Ruby: stdlib only (+json+, and +optparse+ in the CLI), no native
 extensions, no runtime dependencies, and +spec.platform+ is
 +Gem::Platform::RUBY+. There are therefore no platform-specific gem variants
 to build or publish: +gem build precono.gemspec+ produces one

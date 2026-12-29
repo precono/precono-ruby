@@ -83,6 +83,19 @@ module Precono
       from_hash(parsed)
     end
 
+    # Serialize a LogEvent or an array of LogEvent / hashes as
+    # newline-delimited JSON: one canonical JSON event per line.
+    def self.to_jsonl(events)
+      list = events.is_a?(Array) ? events : [events]
+      Jsonl.encode(list.map { |event| event.is_a?(LogEvent) ? event : from_hash(event) })
+    end
+
+    # Parse newline-delimited log events. Blank lines are ignored; each line
+    # is parsed with LogEvent.from_json semantics.
+    def self.from_jsonl(jsonl)
+      Jsonl.decode(jsonl) { |line| from_json(line) }
+    end
+
     def to_h
       out = {
         "schema_version" => schema_version,

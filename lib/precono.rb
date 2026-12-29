@@ -60,6 +60,8 @@ module Precono
   autoload :Channel, File.expand_path("precono/channel", __dir__)
   autoload :LogEvent, File.expand_path("precono/log_event", __dir__)
   autoload :Registry, File.expand_path("precono/registry", __dir__)
+  autoload :Jsonl, File.expand_path("precono/jsonl", __dir__)
+  autoload :CLI, File.expand_path("precono/cli", __dir__)
   autoload :VERSION, File.expand_path("precono/version", __dir__) unless const_defined?(:VERSION, false)
 
   class << self
