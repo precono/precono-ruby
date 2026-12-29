@@ -7,6 +7,7 @@ module Precono
     module_function
 
     POLICY_KEYS = %w[filter routing escalations suppressions sampling budget].freeze
+    ENVELOPE_EXCLUDED_KEYS = %w[diagnostics code severity name level source].freeze
 
     # Detect the Precono message target of a JSON object, in precedence order:
     # diagnostics when it carries +diagnostics+; diagnostic when it carries
@@ -23,15 +24,21 @@ module Precono
       nil
     end
 
-    # Detect a Precono document target: the message target, else stream
-    # envelope (+message+ key), else provenance (+tool+ or +input_digest+),
-    # else policy (any policy key). Returns nil when no target matches.
+    # Detect a Precono document target: a stream envelope (+message+ object
+    # without message-target discriminator keys, checked first because an
+    # envelope may carry +timestamp+), else the message target, else provenance
+    # (+tool+ or +input_digest+), else policy (any policy key). Returns nil
+    # when no target matches.
     def document_target(document)
       return nil unless document.is_a?(Hash)
 
+      if document["message"].is_a?(Hash) &&
+         ENVELOPE_EXCLUDED_KEYS.none? { |key| document.key?(key) }
+        return "stream_envelope"
+      end
+
       target = message_target(document)
       return target unless target.nil?
-      return "stream_envelope" if document.key?("message")
       return "provenance" if document.key?("tool") || document.key?("input_digest")
       return "policy" if POLICY_KEYS.any? { |key| document.key?(key) }
 

@@ -83,6 +83,8 @@ RSpec.describe Precono::CLI do
       expect(described_class.detect_target("name" => "acme.parse")).to eq("channel")
       expect(described_class.detect_target("level" => "info", "source" => "acme")).to eq("channel")
       expect(described_class.detect_target("message" => {})).to eq("stream_envelope")
+      expect(described_class.detect_target("message" => { "code" => "ACME_X" },
+                                           "timestamp" => "2026-12-29T02:00:00Z")).to eq("stream_envelope")
       expect(described_class.detect_target("tool" => { "name" => "acme" })).to eq("provenance")
       expect(described_class.detect_target("input_digest" => {})).to eq("provenance")
       expect(described_class.detect_target("sampling" => { "rate" => 0.5 })).to eq("policy")
