@@ -206,21 +206,29 @@ module Precono
         end
       end
 
-      metadata = input["metadata"]
-      if metadata.is_a?(Hash)
-        metadata.each do |key, value|
-          next unless key.is_a?(String) && EXTENSION_KEY.match?(key)
+      errors.concat(extension_errors(input["metadata"], "/metadata", extensions))
 
-          declaration = extensions[key]
-          if declaration.nil?
-            errors << violation("/metadata/#{key}", "undeclared_extension")
-          else
-            declared_type = declaration.is_a?(Hash) ? declaration["type"] : nil
-            errors << violation("/metadata/#{key}", "type") unless type_matches?(declared_type, value)
-          end
+      location = input["location"]
+      errors.concat(extension_errors(location, "/location", extensions)) if location.is_a?(Hash)
+
+      errors
+    end
+
+    def extension_errors(fields, pointer, extensions)
+      errors = []
+      return errors unless fields.is_a?(Hash)
+
+      fields.each do |key, value|
+        next unless key.is_a?(String) && EXTENSION_KEY.match?(key)
+
+        declaration = extensions[key]
+        if declaration.nil?
+          errors << violation("#{pointer}/#{key}", "undeclared_extension")
+        else
+          declared_type = declaration.is_a?(Hash) ? declaration["type"] : nil
+          errors << violation("#{pointer}/#{key}", "type") unless type_matches?(declared_type, value)
         end
       end
-
       errors
     end
   end
