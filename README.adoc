@@ -1,0 +1,135 @@
+= Precono
+
+Precono is the shared core data model for harmonized diagnostics and logging
+channels across the Metanorma stack (relaton, kaleidl, glossarist, plurimath,
+moxml, lutaml, pubid, isodoc, metanorma and flavors).
+
+This gem is the Ruby runtime: stdlib-only value objects for
++Precono::Diagnostic+, +Precono::Location+, +Precono::Channel+,
++Precono::LogEvent+ and +Precono::Diagnostics+, validated against the
+schema-driven JSON Schema contract.
+
+The name comes from Latin _praeco_ — herald.
+
+== Features
+
+* Frozen, Ractor-shareable value objects (+Data+-based) with deeply frozen
+  nested strings, arrays and hashes.
+* Schema-driven validation: required attributes, enum membership, patterns,
+  numeric bounds, date-time format, and unknown-field preservation.
+* Unknown fields are captured in +unmapped+ and written back at the top
+  level on serialization, so newer emitters never break older consumers.
+* Shared vocabularies (+Precono::SEVERITIES+, +Precono::LEVELS+,
+  +Precono::STATUSES+) loaded from the schema repository.
+* Per-library profile fragments: +Precono.validate_profile+ and
+  +Precono::Registry+ (code namespace ownership, extension declarations).
+* Stdlib only: the only require is +json+; no runtime dependencies.
+
+== Installation
+
+Add to your Gemfile:
+
+  gem "precono"
+
+== Usage
+
+=== Constructing and validating a diagnostic
+
+  require "precono"
+
+  diagnostic = Precono::Diagnostic.new(
+    code: "RELATON_PARSE_ERROR",
+    severity: "error",
+    message: "Unexpected token at line 1",
+    source: "relaton"
+  )
+  diagnostic.schema_version #=> "0.1.0"
+  diagnostic.to_json
+
+Construction validates immediately: an invalid enum value, a non-namespaced
+code or a missing required attribute raises +Precono::ValidationError+.
+
+=== Parsing JSON with defaults and unmapped fields
+
+  parsed = Precono::Diagnostic.from_json(<<~JSON)
+    {
+      "code": "RELATON_PARSE_ERROR",
+      "severity": "error",
+      "message": "Unexpected token at line 1",
+      "source": "relaton",
+      "future_field": {"a": 1}
+    }
+  JSON
+
+  parsed.unmapped      #=> {"future_field" => {"a" => 1}}
+  parsed.schema_version #=> "0.1.0"
+  parsed.to_h          #=> {"schema_version"=>"0.1.0", ..., "future_field"=>{"a"=>1}}
+
+Unknown top-level fields are preserved in +unmapped+; serialization writes
+them back as top-level fields. The literal +unmapped+ key is an input-side
+bag and never appears on the wire.
+
+=== Validation API
+
+  Precono.validate("diagnostic", { "code" => "X", "severity" => "critical", ... })
+  #=> [#<data Precono::Violation pointer="/severity", keyword="enum">]
+
+  Precono.validate_profile(profile_hash)          # metaschema + namespace lint
+  Precono.validate_with_registry("diagnostic", input, [relaton_profile, metanorma_profile])
+
+Each violation carries a JSON Pointer (+pointer+) into the input and the
+failed +keyword+ (+required+, +enum+, +pattern+, +type+, +minimum+,
++minLength+, +minProperties+, +format+, +additionalProperties+, +namespace+,
++const+, +unregistered_source+, +undeclared_extension+).
+
+=== Channels, log events and collections
+
+  channel = Precono::Channel.new(name: "metanorma.compile", level: "info", source: "metanorma")
+  event = Precono::LogEvent.new(
+    timestamp: "2026-12-29T02:00:00Z",
+    channel: "metanorma.compile",
+    level: "info",
+    message: "Compiled document",
+    attributes: { "duration_ms" => 1200 }
+  )
+  collection = Precono::Diagnostics.from_hash({ "diagnostics" => [parsed] })
+  collection.to_json
+
+=== Profiles and registry
+
+A library declares a profile fragment (its +source+, code prefixes, code
+dictionary entries, extension attributes and channels) and the host
+aggregates them. Relaton never depends on metanorma: the host queries
+provider APIs and builds a registry.
+
+  registry = Precono::Registry.new([relaton_profile, metanorma_profile])
+  registry.sources    #=> ["relaton", "metanorma"]
+  registry.codes      # merged diagnostic-code dictionary
+  registry.channels   # declared channels
+  registry.validate("diagnostic", diagnostic.to_h)
+
+=== Ractor safety
+
+All model instances are frozen and shareable: send them to another Ractor,
+validate and serialize there:
+
+  Ractor.new(diagnostic) { |d| d.to_json }.value
+
+== Schema and conformance
+
+The single source of truth is https://github.com/precono/precono-schema,
+mounted as the +precono-schema/+ submodule and shipped inside the gem for
+runtime validation. Cross-runtime test vectors live in
+https://github.com/precono/precono-testsuite (+testsuite/+ submodule).
+
+Run the specs:
+
+  bundle exec rspec
+
+Build the gem:
+
+  gem build precono.gemspec
+
+== License
+
+MIT
