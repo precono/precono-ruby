@@ -3,38 +3,40 @@
 require "json"
 
 # Ruby < 3.2 has no Data.define — the frozen value-object constructor the
-# Precono models are built on. This shim
-# provides the part of the Data API the runtime uses: define(*members)
-# returns a class whose instances are frozen, take their member values as
-# keywords (or positionally), expose a reader per member, and compare by
-# class and member values. Plain Ruby structs give the readers, equality
-# and deconstruction; new freezes the instance.
+# Precono models are built on. This shim provides the part of the Data API
+# the runtime uses: define(*members) returns a class whose instances are
+# frozen, take their member values as keywords (or positionally), expose a
+# reader per member, and compare by class and member values. The methods
+# are plain `def`s (class_eval strings): methods defined by a block are
+# un-shareable Procs on Ruby 3.1 and cannot be called inside a Ractor.
 unless defined?(Data)
   class Data
     def self.define(*members)
-      members = members.freeze
       klass = Struct.new(*members)
-      klass.class_eval do
-        define_method(:initialize) do |*args, **kwargs|
+      klass.class_eval <<~RUBY, __FILE__, __LINE__ + 1
+        def initialize(*args, **kwargs)
           values =
             if !kwargs.empty? && args.empty?
               members.map do |member|
                 kwargs.fetch(member) do
-                  raise ArgumentError, "missing keyword: #{member}"
+                  raise ArgumentError, "missing keyword: \#{member}"
                 end
               end
             elsif kwargs.empty? && args.length == members.length
               args
             else
               raise ArgumentError,
-                "wrong number of arguments (given #{args.length}, expected #{members.length})"
+                "wrong number of arguments (given \#{args.length}, expected \#{members.length})"
             end
           super(*values)
         end
-      end
-      klass.define_singleton_method(:new) do |*args, **kwargs|
-        super(*args, **kwargs).freeze
-      end
+
+        def self.new(*args, **kwargs)
+          object = allocate
+          object.__send__(:initialize, *args, **kwargs)
+          object.freeze
+        end
+      RUBY
       klass
     end
   end
