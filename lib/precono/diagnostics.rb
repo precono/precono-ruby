@@ -3,12 +3,13 @@
 module Precono
   # A collection of Diagnostic messages exchanged as one payload.
   class Diagnostics < Data.define(
-    :schema_version, :diagnostics, :jsonld_context, :jsonld_type, :jsonld_id, :unmapped
+    :schema_version, :diagnostics, :provenance,
+    :jsonld_context, :jsonld_type, :jsonld_id, :unmapped
   )
-    KNOWN_KEYS = %w[schema_version diagnostics @context @type @id unmapped].freeze
+    KNOWN_KEYS = %w[schema_version diagnostics provenance @context @type @id unmapped].freeze
 
     def initialize(
-      schema_version: Precono::SCHEMA_VERSION, diagnostics:,
+      schema_version: Precono::SCHEMA_VERSION, diagnostics:, provenance: nil,
       jsonld_context: nil, jsonld_type: nil, jsonld_id: nil, unmapped: nil
     )
       items = normalize_diagnostics(diagnostics)
@@ -20,6 +21,7 @@ module Precono
                            else
                              diagnostics
                            end
+      raw["provenance"] = provenance unless provenance.nil?
       raw["@context"] = jsonld_context unless jsonld_context.nil?
       raw["@type"] = jsonld_type unless jsonld_type.nil?
       raw["@id"] = jsonld_id unless jsonld_id.nil?
@@ -32,6 +34,7 @@ module Precono
       super(
         schema_version: DeepFreeze.call(schema_version.to_s),
         diagnostics: DeepFreeze.call(items),
+        provenance: DeepFreeze.call(provenance),
         jsonld_context: DeepFreeze.call(jsonld_context),
         jsonld_type: DeepFreeze.call(jsonld_type),
         jsonld_id: DeepFreeze.call(jsonld_id),
@@ -52,6 +55,7 @@ module Precono
       new(
         schema_version: input.fetch("schema_version", Precono::SCHEMA_VERSION),
         diagnostics: items,
+        provenance: input["provenance"],
         jsonld_context: input["@context"],
         jsonld_type: input["@type"],
         jsonld_id: input["@id"],
@@ -89,6 +93,7 @@ module Precono
         "schema_version" => schema_version,
         "diagnostics" => diagnostics.map(&:to_h)
       }
+      out["provenance"] = provenance unless provenance.nil?
       out["@context"] = jsonld_context unless jsonld_context.nil?
       out["@type"] = jsonld_type unless jsonld_type.nil?
       out["@id"] = jsonld_id unless jsonld_id.nil?

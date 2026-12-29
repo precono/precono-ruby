@@ -4,14 +4,16 @@ module Precono
   # A declared logging/telemetry channel: a dot-namespaced name, its minimum
   # emitted level, and the library that owns it.
   class Channel < Data.define(
-    :schema_version, :name, :level, :source, :description,
+    :schema_version, :name, :level, :source, :description, :classification,
     :jsonld_context, :jsonld_type, :jsonld_id, :unmapped
   )
-    KNOWN_KEYS = %w[schema_version name level source description @context @type @id unmapped].freeze
+    KNOWN_KEYS = %w[
+      schema_version name level source description classification @context @type @id unmapped
+    ].freeze
 
     def initialize(
       schema_version: Precono::SCHEMA_VERSION,
-      name:, level:, source:, description: nil,
+      name:, level:, source:, description: nil, classification: nil,
       jsonld_context: nil, jsonld_type: nil, jsonld_id: nil, unmapped: nil
     )
       unknown = unmapped.is_a?(Hash) ? Validator.stringify_keys(unmapped) : {}
@@ -23,6 +25,7 @@ module Precono
         "source" => source
       }
       raw["description"] = description unless description.nil?
+      raw["classification"] = classification unless classification.nil?
       raw["@context"] = jsonld_context unless jsonld_context.nil?
       raw["@type"] = jsonld_type unless jsonld_type.nil?
       raw["@id"] = jsonld_id unless jsonld_id.nil?
@@ -38,6 +41,7 @@ module Precono
         level: DeepFreeze.call(level),
         source: DeepFreeze.call(source),
         description: DeepFreeze.call(description),
+        classification: DeepFreeze.call(classification),
         jsonld_context: DeepFreeze.call(jsonld_context),
         jsonld_type: DeepFreeze.call(jsonld_type),
         jsonld_id: DeepFreeze.call(jsonld_id),
@@ -60,6 +64,7 @@ module Precono
         level: input["level"],
         source: input["source"],
         description: input["description"],
+        classification: input["classification"],
         jsonld_context: input["@context"],
         jsonld_type: input["@type"],
         jsonld_id: input["@id"],
@@ -82,6 +87,7 @@ module Precono
         "source" => source
       }
       out["description"] = description unless description.nil?
+      out["classification"] = classification unless classification.nil?
       out["@context"] = jsonld_context unless jsonld_context.nil?
       out["@type"] = jsonld_type unless jsonld_type.nil?
       out["@id"] = jsonld_id unless jsonld_id.nil?

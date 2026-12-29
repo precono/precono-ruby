@@ -55,6 +55,38 @@ RSpec.describe "Ractor safety" do
     expect(Ractor.shareable?(Precono::SEVERITIES)).to be(true)
     expect(Ractor.shareable?(Precono::LEVELS)).to be(true)
     expect(Ractor.shareable?(Precono::STATUSES)).to be(true)
+    expect(Ractor.shareable?(Precono::CLASSIFICATIONS)).to be(true)
+    expect(Ractor.shareable?(Precono::APPLICABILITIES)).to be(true)
+  end
+
+  it "produces shareable 0.3.0 attributes and stream envelopes" do
+    diagnostic = Precono::Diagnostic.from_hash(
+      diagnostic_hash.merge(
+        "classification" => "internal",
+        "fix" => {
+          "applicability" => "safe",
+          "edits" => [{ "location" => { "artifact" => "file:///a.adoc" }, "replacement" => "x" }]
+        }
+      )
+    )
+    diagnostics = Precono::Diagnostics.from_hash(
+      "diagnostics" => [diagnostic_hash],
+      "provenance" => {
+        "tool" => { "name" => "acme" },
+        "schema_version" => "0.3.0",
+        "input_digest" => { "algorithm" => "sha256", "value" => "a" * 64 }
+      }
+    )
+    envelope = Precono::StreamEnvelope.from_hash("seq" => 0, "message" => diagnostic_hash)
+    policy = Precono.parse_policy("filter" => "globex=warn", "escalations" => [
+                                    { "selector" => "globex", "severity" => "error" }
+                                  ])
+
+    expect([diagnostic, diagnostics, envelope, policy].all? { |value| Ractor.shareable?(value) })
+      .to be(true)
+    expect(Ractor.shareable?(diagnostic.fix)).to be(true)
+    expect(Ractor.shareable?(diagnostics.provenance)).to be(true)
+    expect(Ractor.shareable?(envelope.message)).to be(true)
   end
 
   it "can be moved to another Ractor and serialized there" do
@@ -78,6 +110,6 @@ RSpec.describe "Ractor safety" do
     end
     violations, schema_version = ractor_value(ractor)
     expect(violations).to be_empty
-    expect(schema_version).to eq("0.2.0")
+    expect(schema_version).to eq("0.3.0")
   end
 end

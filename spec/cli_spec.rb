@@ -309,6 +309,151 @@ RSpec.describe Precono::CLI do
     end
   end
 
+  describe "precono validate stream envelopes" do
+    it "detects and validates a stream envelope" do
+      envelope = {
+        "schema_version" => "0.3.0",
+        "seq" => 0,
+        "message" => diagnostic
+      }
+      expect(described_class.detect_target(envelope)).to eq("stream_envelope")
+      path = write_json("envelope.json", envelope)
+
+      code, stdout, stderr = run_cli("validate", path)
+      expect(code).to eq(0)
+      expect(stdout).to eq("")
+      expect(stderr).to eq("")
+    end
+
+    it "reports message violations under /message" do
+      envelope = {
+        "message" => diagnostic.merge("severity" => "critical")
+      }
+      path = write_json("bad-envelope.json", envelope)
+
+      code, stdout, = run_cli("validate", path)
+      expect(code).to eq(1)
+      expect(stdout.lines).to include("#{path}: /message/severity [enum]\n")
+    end
+  end
+
+  describe "precono validate --strict" do
+    it "validates diagnostic codes against the profile code dictionary" do
+      lifecycle_path = write_json("lifecycle.json", profiles_doc["profiles"]["lifecycle"])
+      declared = write_json("declared.json", diagnostic.merge("code" => "LIFECYCLE_NEW",
+                                                              "source" => "lifecycle"))
+      deprecated = write_json("deprecated.json", diagnostic.merge("code" => "LIFECYCLE_OLD",
+                                                                  "source" => "lifecycle"))
+      unknown = write_json("unknown.json", diagnostic.merge("code" => "LIFECYCLE_OTHER",
+                                                            "source" => "lifecycle"))
+
+      code, stdout, = run_cli("validate", "--profile", lifecycle_path, "--strict",
+                              declared, deprecated, unknown)
+      expect(code).to eq(1)
+      expect(stdout.lines).to contain_exactly(
+        "#{deprecated}: /code [deprecated_code]\n",
+        "#{unknown}: /code [unknown_code]\n"
+      )
+    end
+
+    it "documents --strict in validate --help" do
+      code, stdout, = run_cli("validate", "--help")
+      expect(code).to eq(0)
+      expect(stdout).to include("--strict")
+    end
+  end
+
+  describe "precono collect" do
+    let(:second_diagnostic) do
+      diagnostic.merge("code" => "ACME_ITEM_NOT_FOUND", "severity" => "warning",
+                       "message" => "Item not found.")
+    end
+
+    it "merges diagnostics from JSON, JSONL and stream envelopes in input order" do
+      bare = write_json("bare.json", diagnostic)
+      payload = write_json("payload.json", { "diagnostics" => [second_diagnostic] })
+      jsonl = write_raw("lines.jsonl",
+                        "#{JSON.generate(diagnostic)}\n" \
+                        "#{JSON.generate(log_event)}\n" \
+                        "\n" \
+                        "#{JSON.generate(second_diagnostic)}\n")
+      envelope = write_json("envelope.json",
+                            { "seq" => 4, "message" => diagnostic.merge("message" => "From envelope") })
+
+      code, stdout, stderr = run_cli("collect", "--merge", bare, payload, jsonl, envelope)
+      expect(code).to eq(0)
+      expect(stderr).to eq("")
+
+      result = JSON.parse(stdout)
+      expect(result["schema_version"]).to eq("0.3.0")
+      expect(result["diagnostics"].map { |item| item["message"] }).to eq(
+        ["Unexpected token at line 1", "Item not found.",
+         "Unexpected token at line 1", "Item not found.", "From envelope"]
+      )
+      expect(result["diagnostics"]).to all(include("schema_version" => "0.3.0"))
+    end
+
+    it "writes the payload to --output FILE" do
+      bare = write_json("bare.json", diagnostic)
+      output = File.join(@dir, "out.json")
+
+      code, stdout, stderr = run_cli("collect", "--merge", "--output", output, bare)
+      expect(code).to eq(0)
+      expect(stdout).to eq("")
+      expect(stderr).to eq("")
+      expect(JSON.parse(File.read(output))["diagnostics"].length).to eq(1)
+    end
+
+    it "reports validation errors and exits 1 without writing the payload" do
+      bad = write_json("bad.json", diagnostic.merge("severity" => "critical"))
+      output = File.join(@dir, "out.json")
+
+      code, stdout, = run_cli("collect", "--merge", "--output", output, bad)
+      expect(code).to eq(1)
+      expect(stdout).to include("#{bad}: /severity [enum]")
+      expect(File.exist?(output)).to be(false)
+    end
+
+    it "exits 1 on an invalid JSONL line" do
+      path = write_raw("broken.jsonl", "#{JSON.generate(diagnostic)}\n{not json}\n")
+
+      code, _stdout, stderr = run_cli("collect", "--merge", path)
+      expect(code).to eq(1)
+      expect(stderr).to include("#{path}: invalid JSON")
+    end
+
+    it "exits 2 for a missing file" do
+      missing = File.join(@dir, "missing.json")
+
+      code, _stdout, stderr = run_cli("collect", "--merge", missing)
+      expect(code).to eq(2)
+      expect(stderr).to include("cannot read #{missing}")
+    end
+
+    it "applies --profile and --strict to collected diagnostics" do
+      lifecycle_path = write_json("lifecycle.json", profiles_doc["profiles"]["lifecycle"])
+      first = write_json("first.json", diagnostic.merge("code" => "LIFECYCLE_NEW",
+                                                        "source" => "lifecycle"))
+      second = write_json("second.json", diagnostic.merge("code" => "LIFECYCLE_OLD",
+                                                          "source" => "lifecycle"))
+
+      code, stdout, = run_cli("collect", "--merge", "--profile", lifecycle_path, "--strict",
+                              first, second)
+      expect(code).to eq(1)
+      expect(stdout).to include("#{second}: /code [deprecated_code]")
+    end
+
+    it "documents the command and --merge in help" do
+      code, stdout, = run_cli("--help")
+      expect(code).to eq(0)
+      expect(stdout).to include("collect")
+
+      code, stdout, = run_cli("collect", "--help")
+      expect(code).to eq(0)
+      expect(stdout).to include("--merge", "Usage: precono collect")
+    end
+  end
+
   it "runs the bin/precono executable" do
     path = write_json("doc.json", { "b" => 1, "a" => 2 })
     bin = File.expand_path("../bin/precono", __dir__)

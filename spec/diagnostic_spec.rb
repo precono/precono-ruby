@@ -19,9 +19,9 @@ RSpec.describe Precono::Diagnostic do
       message: "Unexpected token at line 1",
       source: "acme"
     )
-    expect(diagnostic.schema_version).to eq("0.2.0")
+    expect(diagnostic.schema_version).to eq("0.3.0")
     expect(diagnostic).to be_frozen
-    expect(diagnostic.to_h).to eq("schema_version" => "0.2.0", "code" => "ACME_PARSE_ERROR",
+    expect(diagnostic.to_h).to eq("schema_version" => "0.3.0", "code" => "ACME_PARSE_ERROR",
                                   "severity" => "error", "message" => "Unexpected token at line 1",
                                   "source" => "acme")
   end
@@ -63,7 +63,7 @@ RSpec.describe Precono::Diagnostic do
   it "captures unknown fields in unmapped and writes them back at the top level" do
     diagnostic = described_class.from_hash(minimal.merge("future_flag" => true, "unmapped" => { "alpha" => 1 }))
     expect(diagnostic.unmapped).to eq("future_flag" => true, "alpha" => 1)
-    expect(diagnostic.to_h).to eq(minimal.merge("schema_version" => "0.2.0", "future_flag" => true, "alpha" => 1))
+    expect(diagnostic.to_h).to eq(minimal.merge("schema_version" => "0.3.0", "future_flag" => true, "alpha" => 1))
     expect(diagnostic.to_h).not_to have_key("unmapped")
   end
 

@@ -23,6 +23,9 @@ module Precono
     LOG_EVENT = load_schema("log_event.schema.json")
     DIAGNOSTICS = load_schema("diagnostics.schema.json")
     PROFILE = load_schema("profile.schema.json")
+    PROVENANCE = load_schema("provenance.schema.json")
+    STREAM_ENVELOPE = load_schema("stream_envelope.schema.json")
+    POLICY = load_schema("policy.schema.json")
     ENUMS_DOC = load_enums
 
     BY_FILE = {
@@ -31,7 +34,10 @@ module Precono
       "channel.schema.json" => CHANNEL,
       "log_event.schema.json" => LOG_EVENT,
       "diagnostics.schema.json" => DIAGNOSTICS,
-      "profile.schema.json" => PROFILE
+      "profile.schema.json" => PROFILE,
+      "provenance.schema.json" => PROVENANCE,
+      "stream_envelope.schema.json" => STREAM_ENVELOPE,
+      "policy.schema.json" => POLICY
     }.freeze
 
     TARGETS = {
@@ -40,7 +46,10 @@ module Precono
       "channel" => CHANNEL,
       "log_event" => LOG_EVENT,
       "diagnostics" => DIAGNOSTICS,
-      "profile" => PROFILE
+      "profile" => PROFILE,
+      "provenance" => PROVENANCE,
+      "stream_envelope" => STREAM_ENVELOPE,
+      "policy" => POLICY
     }.freeze
 
     def self.document_for(target)

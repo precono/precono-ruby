@@ -14,7 +14,8 @@ RSpec.describe "Precono conformance testsuite" do
     "location" => Precono::Location,
     "channel" => Precono::Channel,
     "log_event" => Precono::LogEvent,
-    "diagnostics" => Precono::Diagnostics
+    "diagnostics" => Precono::Diagnostics,
+    "stream_envelope" => Precono::StreamEnvelope
   }.freeze
 
   def error_pairs(violations)
@@ -29,7 +30,10 @@ RSpec.describe "Precono conformance testsuite" do
     vectors["valid"]["cases"].each do |kase|
       it "accepts #{kase['id']}" do
         expect(Precono.validate(kase["target"], kase["input"])).to be_empty
-        model = parsers.fetch(kase["target"]).from_hash(kase["input"])
+        parser = parsers[kase["target"]]
+        next if parser.nil?
+
+        model = parser.from_hash(kase["input"])
         expect(model).not_to be_nil
       end
     end
@@ -42,8 +46,10 @@ RSpec.describe "Precono conformance testsuite" do
         kase["errors"].each do |expected|
           expect(pairs).to include([expected["pointer"], expected["keyword"]])
         end
-        expect { parsers.fetch(kase["target"]).from_hash(kase["input"]) }
-          .to raise_error(Precono::ValidationError)
+        parser = parsers[kase["target"]]
+        next if parser.nil?
+
+        expect { parser.from_hash(kase["input"]) }.to raise_error(Precono::ValidationError)
       end
     end
   end
@@ -92,28 +98,51 @@ RSpec.describe "Precono conformance testsuite" do
   end
 
   describe "enum vectors" do
+    constants = {
+      "severity" => Precono::SEVERITIES,
+      "level" => Precono::LEVELS,
+      "status" => Precono::STATUSES,
+      "classification" => Precono::CLASSIFICATIONS,
+      "applicability" => Precono::APPLICABILITIES
+    }.freeze
+
     vectors["enums"]["enums"].each do |name, entry|
       it "exposes the #{name} vocabulary" do
-        actual = {
-          "severity" => Precono::SEVERITIES,
-          "level" => Precono::LEVELS,
-          "status" => Precono::STATUSES
-        }.fetch(name)
-        expect(actual).to eq(entry["accepted"])
+        expect(constants.fetch(name)).to eq(entry["accepted"])
 
         entry["rejected"].each do |rejected|
-          target, input, pointer = case name
-                                   when "severity"
-                                     ["diagnostic", { "code" => "ACME_PARSE_ERROR", "severity" => rejected,
-                                                      "message" => "m", "source" => "acme" }, "/severity"]
-                                   when "status"
-                                     ["diagnostic", { "code" => "ACME_PARSE_ERROR", "severity" => "error",
-                                                      "message" => "m", "source" => "acme", "status" => rejected }, "/status"]
-                                   else
-                                     ["channel", { "name" => "globex.compile", "level" => rejected,
-                                                   "source" => "globex" }, "/level"]
-                                   end
-          expect(error_pairs(Precono.validate(target, input))).to include([pointer, "enum"])
+          probes = case name
+                   when "severity"
+                     [["diagnostic", { "code" => "ACME_PARSE_ERROR", "severity" => rejected,
+                                     "message" => "m", "source" => "acme" }, "/severity"]]
+                   when "status"
+                     [["diagnostic", { "code" => "ACME_PARSE_ERROR", "severity" => "error",
+                                     "message" => "m", "source" => "acme", "status" => rejected },
+                       "/status"]]
+                   when "level"
+                     [["channel", { "name" => "globex.compile", "level" => rejected,
+                                  "source" => "globex" }, "/level"]]
+                   when "classification"
+                     [
+                       ["diagnostic", { "code" => "ACME_PARSE_ERROR", "severity" => "error",
+                                      "message" => "m", "source" => "acme",
+                                      "classification" => rejected }, "/classification"],
+                       ["channel", { "name" => "globex.compile", "level" => "info",
+                                   "source" => "globex", "classification" => rejected },
+                        "/classification"],
+                       ["log_event", { "timestamp" => "2026-12-29T02:00:00Z",
+                                     "channel" => "globex.compile", "level" => "info",
+                                     "classification" => rejected }, "/classification"]
+                     ]
+                   when "applicability"
+                     [["diagnostic", { "code" => "ACME_PARSE_ERROR", "severity" => "error",
+                                     "message" => "m", "source" => "acme",
+                                     "fix" => { "applicability" => rejected, "edits" => [] } },
+                       "/fix/applicability"]]
+                   end
+          probes.each do |target, input, pointer|
+            expect(error_pairs(Precono.validate(target, input))).to include([pointer, "enum"])
+          end
         end
       end
     end
@@ -133,13 +162,113 @@ RSpec.describe "Precono conformance testsuite" do
                        Precono.validate_profile(profile)
                      else
                        profiles = kase["profile_refs"].map { |ref| profile_doc["profiles"].fetch(ref) }
-                       Precono.validate_with_registry(kase["target"], kase["input"], profiles)
+                       Precono.validate_with_registry(kase["target"], kase["input"], profiles,
+                                                      strict: kase["strict"] == true)
                      end
         pairs = error_pairs(violations)
         kase["errors"].each do |expected|
           expect(pairs).to include([expected["pointer"], expected["keyword"]])
         end
         expect(pairs).to be_empty if kase["errors"].empty?
+      end
+    end
+  end
+
+  describe "projection vectors" do
+    vectors["projections"]["cases"].each do |kase|
+      it "projects #{kase['id']}" do
+        documents = kase["documents"] || {}
+        actual = case kase["target"]
+                 when "sarif" then Precono.to_sarif(kase["input"])
+                 when "lsp" then Precono.to_lsp(kase["input"], documents)
+                 when "lsp_code_actions" then Precono.to_lsp_code_actions(kase["input"], documents)
+                 when "otlp" then Precono.to_otlp(kase["input"])
+                 else raise ArgumentError, "unknown projection target: #{kase['target']}"
+                 end
+        expect(actual).to eq(kase["output"])
+      end
+    end
+  end
+
+  describe "derived vectors" do
+    vectors["derived"]["cases"].each do |kase|
+      it "computes #{kase['id']}" do
+        case kase["operation"]
+        when "content_key"
+          expect(Precono.content_key(kase["input"], kase["input_digest"])).to eq(kase["output"])
+        when "filter_by_artifacts"
+          result = Precono.filter_by_artifacts(kase["input"], kase["artifacts"])
+          expect(result.map(&:to_h)).to eq(kase["output"])
+        when "baseline_diff"
+          baseline = Precono::Baseline.from_json(JSON.generate(kase["baseline"]))
+          expect(baseline.diff(kase["input"], kase["input_digest"])).to eq(kase["output"])
+        when "baseline_update"
+          baseline = if kase["baseline"]
+                       Precono::Baseline.from_json(JSON.generate(kase["baseline"]))
+                     else
+                       Precono::Baseline.empty
+                     end
+          expect(baseline.update(kase["input"], kase["input_digest"]).to_h).to eq(kase["output"])
+        when "escalate_multiplicity"
+          result = Precono.escalate_multiplicity(kase["input"], kase["input_digest"])
+          expect(result.map(&:to_h)).to eq(kase["output"])
+        when "profile_digest"
+          expect(Precono.profile_digest(kase["input"])).to eq(kase["output"])
+        when "attestation"
+          statement = Precono.attestation(kase["input"], tool: kase["tool"],
+                                                        input_digest: kase["input_digest"])
+          expect(statement).to eq(kase["output"])
+        when "resolve_code"
+          registry = Precono::Registry.new(kase["profiles"])
+          expect(registry.resolve_code(kase["code"])).to eq(kase["output"])
+        when "describe_profile"
+          expect(Precono.describe_profile(kase["input"])).to eq(kase["output"])
+        else
+          raise ArgumentError, "unknown derived operation: #{kase['operation']}"
+        end
+      end
+    end
+  end
+
+  describe "policy vectors" do
+    vectors["policy"]["cases"].each do |kase|
+      it "evaluates #{kase['id']}" do
+        actual = case kase["operation"]
+                 when "evaluate_policy"
+                   Precono.evaluate_policy(kase["policy"], kase["message"], kase["now"])
+                 when "apply_policy"
+                   Precono.apply_policy(kase["policy"], kase["messages"], kase["now"])
+                 else
+                   raise ArgumentError, "unknown policy operation: #{kase['operation']}"
+                 end
+        expect(actual).to eq(kase["output"])
+      end
+    end
+  end
+
+  describe "stream vectors" do
+    vectors["stream"]["cases"].each do |kase|
+      it "handles #{kase['id']}" do
+        case kase["operation"]
+        when "encode_stream"
+          options = kase["options"] || {}
+          actual = Precono.encode_stream(
+            kase["input"],
+            process: options["process"],
+            correlation_id: options["correlation_id"],
+            timestamp: options["timestamp"],
+            start_seq: options.fetch("start_seq", 0)
+          )
+          expect(actual).to eq(kase["output"])
+        when "decode_stream"
+          expect(Precono.decode_stream(kase["input"]).map(&:to_h)).to eq(kase["output"])
+        when "sink_from_env"
+          expect(Precono.sink_from_env(kase["env"])).to eq(kase["output"])
+        when "correlation_id_from_env"
+          expect(Precono.correlation_id_from_env(kase["env"])).to eq(kase["output"])
+        else
+          raise ArgumentError, "unknown stream operation: #{kase['operation']}"
+        end
       end
     end
   end
