@@ -17,7 +17,7 @@ module Precono
       when Hash then object(value)
       when Array then "[#{value.map { |item| call(item) }.join(',')}]"
       when String, Symbol then string(value.to_s)
-      when Integer then value.to_s
+      when Integer then number(value.to_f)
       when Float then number(value)
       when true then "true"
       when false then "false"
