@@ -3,8 +3,8 @@
 module Precono
   # Schema-driven validator for the Precono JSON Schema subset (type, required,
   # properties, additionalProperties, items, enum, pattern, minLength, minimum,
-  # minProperties, format date-time, $ref), plus the profile lint rules and
-  # profile-registry checks.
+  # maximum, minProperties, format date-time, $ref), plus the profile lint
+  # rules and profile-registry checks.
   class Validator
     DATE_TIME = /\A\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})\z/
     EXTENSION_KEY = /\A[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\z/
@@ -18,7 +18,11 @@ module Precono
     # Validate a JSON-shaped hash against the schema for +target+.
     def validate(target, input)
       document = Schema.document_for(target)
-      validate_schema(document, input, "", document)
+      errors = validate_schema(document, input, "", document)
+      if target.to_s == "stream_envelope"
+        errors.concat(stream_message_errors(input))
+      end
+      errors
     end
 
     # Validate a profile fragment: metaschema plus namespace ownership lint.
@@ -29,9 +33,23 @@ module Precono
     end
 
     # Validate a message against a list of registered profile fragments.
-    def validate_with_registry(target, input, profiles)
+    def validate_with_registry(target, input, profiles, strict: false)
       errors = validate(target, input)
-      errors + registry_errors(target, input, profiles)
+      errors + registry_errors(target, input, profiles, strict)
+    end
+
+    # A stream envelope's message is validated against the message target
+    # detected by dispatch; errors are reported under /message.
+    def stream_message_errors(input)
+      return [] unless input.is_a?(Hash) && input.key?("message")
+      return [] unless input["message"].is_a?(Hash)
+
+      message = input["message"]
+      target = Dispatch.message_target(message)
+      return [violation("/message", "type")] if target.nil?
+
+      document = Schema.document_for(target)
+      validate_schema(document, message, "/message", document)
     end
 
     # Validate +value+ against a JSON Schema node. Returns an array of
@@ -72,6 +90,9 @@ module Precono
 
       if (value.is_a?(Integer) || value.is_a?(Float)) && schema["minimum"] && value < schema["minimum"]
         errors << violation(pointer, "minimum")
+      end
+      if (value.is_a?(Integer) || value.is_a?(Float)) && schema["maximum"] && value > schema["maximum"]
+        errors << violation(pointer, "maximum")
       end
 
       errors
@@ -179,7 +200,7 @@ module Precono
       end
     end
 
-    def registry_errors(target, input, profiles)
+    def registry_errors(target, input, profiles, strict = false)
       errors = []
       return errors unless target.to_s == "diagnostic" && input.is_a?(Hash)
 
@@ -204,6 +225,7 @@ module Precono
         if code.is_a?(String) && prefixes.none? { |prefix| code.start_with?(prefix) }
           errors << violation("/code", "namespace")
         end
+        errors.concat(strict_code_errors(profile, code)) if strict
       end
 
       errors.concat(extension_errors(input["metadata"], "/metadata", extensions))
@@ -212,6 +234,30 @@ module Precono
       errors.concat(extension_errors(location, "/location", extensions)) if location.is_a?(Hash)
 
       errors
+    end
+
+    # Strict registry mode: a diagnostic code must be declared by the source's
+    # profile code dictionary (or be an alias of a declared code), and a code
+    # resolving to a deprecated entry is flagged.
+    def strict_code_errors(profile, code)
+      codes = profile["codes"]
+      return [] unless codes.is_a?(Hash) && !codes.empty?
+      return [] unless code.is_a?(String)
+
+      canonical =
+        if codes.key?(code)
+          code
+        else
+          codes.find do |_key, entry|
+            entry.is_a?(Hash) && Array(entry["aliases"]).include?(code)
+          end&.first
+        end
+      return [violation("/code", "unknown_code")] if canonical.nil?
+
+      entry = codes[canonical]
+      return [violation("/code", "deprecated_code")] if entry.is_a?(Hash) && entry["deprecated"] == true
+
+      []
     end
 
     def extension_errors(fields, pointer, extensions)

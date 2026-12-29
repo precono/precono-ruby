@@ -5,26 +5,47 @@ channels in multi-library toolchains.
 
 This gem is the Ruby runtime: stdlib-only value objects for
 +Precono::Diagnostic+, +Precono::Location+, +Precono::Channel+,
-+Precono::LogEvent+ and +Precono::Diagnostics+, validated against the
-schema-driven JSON Schema contract.
++Precono::LogEvent+, +Precono::Diagnostics+ and +Precono::StreamEnvelope+,
+validated against the schema-driven JSON Schema contract (schema 0.3.0).
 
 The name comes from Latin _praeco_ — herald.
 
 == Features
 
-* Frozen, Ractor-shareable value objects (+Data+-based) with deeply frozen
-  nested strings, arrays and hashes.
+* Precono schema 0.3.0: frozen, Ractor-shareable value objects (+Data+-based)
+  for +Precono::Diagnostic+, +Precono::Location+, +Precono::Channel+,
+  +Precono::LogEvent+, +Precono::Diagnostics+ and +Precono::StreamEnvelope+,
+  with deeply frozen nested strings, arrays and hashes.
 * Schema-driven validation: required attributes, enum membership, patterns,
-  numeric bounds, date-time format, and unknown-field preservation.
+  numeric bounds (+minimum+ and +maximum+), date-time format, and
+  unknown-field preservation. Targets: +diagnostic+, +location+, +channel+,
+  +log_event+, +diagnostics+, +provenance+, +stream_envelope+, +policy+ and
+  +profile+.
+* Machine-applicable fixes (+Diagnostic.fix+), data classification labels
+  (+classification+), diagnostics provenance (+Diagnostics.provenance+) and
+  stream envelopes (JSONL) as first-class model attributes.
 * Unknown fields are captured in +unmapped+ and written back at the top
   level on serialization, so newer emitters never break older consumers.
 * Shared vocabularies (+Precono::SEVERITIES+, +Precono::LEVELS+,
-  +Precono::STATUSES+) loaded from the schema repository.
-* Per-library profile fragments: +Precono.validate_profile+ and
-  +Precono::Registry+ (code namespace ownership, extension declarations).
-* Stdlib only: uses +json+ (and +optparse+ in the CLI); no runtime dependencies.
+  +Precono::STATUSES+, +Precono::CLASSIFICATIONS+,
+  +Precono::APPLICABILITIES+) loaded from the schema repository.
+* Per-library profile fragments: +Precono.validate_profile+,
+  +Precono::Registry+ with code discovery (+resolve_code+,
+  +describe_profile+, +profile_digest+) and strict code-lifecycle validation
+  (+unknown_code+, +deprecated_code+).
+* Policy grammar and evaluation (+parse_filter+, +parse_routing+,
+  +parse_policy+, +evaluate_policy+, +apply_policy+): filters, routing,
+  escalations, expiring suppressions, deterministic sampling and budgets.
+* Content-addressed diagnostics (+content_key+, +filter_by_artifacts+,
+  +Precono::Baseline+, +escalate_multiplicity+, +attestation+), export
+  projections (+to_sarif+, +to_lsp+, +to_lsp_code_actions+, +to_otlp+),
+  classification redaction and stream helpers (+encode_stream+,
+  +decode_stream+, +sink_from_env+, +correlation_id_from_env+).
+* Stdlib only: uses +json+, +digest+, +time+ (and +optparse+ in the CLI);
+  no runtime dependencies.
 * Newline-delimited JSON helpers (+to_jsonl+ / +from_jsonl+) for diagnostic
-  and log-event streams, and a +precono+ command-line tool.
+  and log-event streams, and a +precono+ command-line tool (+validate+,
+  +canonicalize+, +collect+).
 
 == Installation
 
@@ -44,7 +65,7 @@ Add to your Gemfile:
     message: "Unexpected token at line 1",
     source: "acme"
   )
-  diagnostic.schema_version #=> "0.2.0"
+  diagnostic.schema_version #=> "0.3.0"
   diagnostic.to_json
 
 Construction validates immediately: an invalid enum value, a non-namespaced
@@ -63,8 +84,8 @@ code or a missing required attribute raises +Precono::ValidationError+.
   JSON
 
   parsed.unmapped      #=> {"future_field" => {"a" => 1}}
-  parsed.schema_version #=> "0.2.0"
-  parsed.to_h          #=> {"schema_version"=>"0.2.0", ..., "future_field"=>{"a"=>1}}
+  parsed.schema_version #=> "0.3.0"
+  parsed.to_h          #=> {"schema_version"=>"0.3.0", ..., "future_field"=>{"a"=>1}}
 
 Unknown top-level fields are preserved in +unmapped+; serialization writes
 them back as top-level fields. The literal +unmapped+ key is an input-side
@@ -77,11 +98,168 @@ bag and never appears on the wire.
 
   Precono.validate_profile(profile_hash)          # metaschema + namespace lint
   Precono.validate_with_registry("diagnostic", input, [acme_profile, globex_profile])
+  Precono.validate_with_registry("diagnostic", input, [lifecycle_profile], strict: true)
 
 Each violation carries a JSON Pointer (+pointer+) into the input and the
 failed +keyword+ (+required+, +enum+, +pattern+, +type+, +minimum+,
-+minLength+, +minProperties+, +format+, +additionalProperties+, +namespace+,
-+const+, +unregistered_source+, +undeclared_extension+).
+++maximum+, +minLength+, +minProperties+, +format+, +additionalProperties+,
++namespace+, +const+, +unregistered_source+, +undeclared_extension+,
++unknown_code+, +deprecated_code+).
+
+=== 0.3.0 message attributes
+
++Diagnostic+ declares +fix+ (applicability, confidence, rationale, edits,
+links) and +classification+; +Channel+ and +LogEvent+ declare
++classification+; +Diagnostics+ declares +provenance+. They are first-class
+attributes: validated by the schema, preserved on parse, written on serialize
+and deep-frozen. Unknown subfields inside +fix+ or +provenance+ stay inside
+that attribute.
+
+  diagnostic = Precono::Diagnostic.from_hash(
+    "code" => "ACME_PARSE_ERROR", "severity" => "error",
+    "message" => "Unexpected token", "source" => "acme",
+    "classification" => "internal",
+    "fix" => {
+      "applicability" => "safe",
+      "edits" => [{
+        "location" => { "artifact" => "doc.adoc",
+                        "range" => { "start" => { "line" => 1, "column" => 1 },
+                                     "end" => { "line" => 1, "column" => 4 } } },
+        "replacement" => "<<"
+      }]
+    }
+  )
+  diagnostic.fix["applicability"] #=> "safe"
+
+=== Stream envelopes
+
++Precono::StreamEnvelope+ wraps a message with stream metadata. Parsing
+materialises the +schema_version+ default, parses +message+ into its model
+type, captures unknown envelope fields in the envelope +unmapped+ map and
+keeps JSON-LD keywords (+@context+, +@type+, +@id+) as first-class
+attributes:
+
+  envelope = Precono::StreamEnvelope.from_hash(
+    "seq" => 0,
+    "message" => { "code" => "ACME_PARSE_ERROR", "severity" => "error",
+                   "message" => "Unexpected token", "source" => "acme" }
+  )
+  envelope.message              #=> #<Precono::Diagnostic ...>
+  envelope.message.schema_version #=> "0.3.0"
+  envelope.to_h
+
+=== Policy grammar and evaluation
+
+Policies are portable JSON documents (+policy.schema.json+) with filters,
+routing, escalations, expiring suppressions, deterministic sampling and a
+budget:
+
+  policy = Precono.parse_policy(
+    "filter" => "acme=warn",
+    "routing" => "metanorma.validate=>sarif://,*=>otlp://",
+    "escalations" => [{ "selector" => "ACME_DEPRECATED", "severity" => "error" }],
+    "suppressions" => [{ "selector" => "ACME_DEPRECATED",
+                         "owner" => "ronald",
+                         "expires" => "2027-01-01T00:00:00Z" }],
+    "sampling" => { "rate" => 0.5 },
+    "budget" => { "max" => 1000 }
+  )
+
+  Precono.parse_filter("relaton.*=warn,metanorma.compile=debug")
+  Precono.parse_routing("metanorma.validate=>sarif://,*=>otlp://")
+  Precono.evaluate_policy(policy, message, "2026-12-29T00:00:00Z")
+  #=> {"emit"=>true, "sinks"=>["otlp://"], "severity"=>"warning", "reason"=>nil}
+  Precono.apply_policy(policy, messages, "2026-12-29T00:00:00Z")
+
+Selectors are dot-separated segments (+*+ or literal identifiers); the most
+specific matching selector wins and ties go to the last occurrence. The
+evaluation order is filter → suppression → sampling, then budget in
++apply_policy+; +reason+ is +"filter"+, +"suppression"+, +"sampling"+,
++"budget"+ or +nil+.
+
+=== Derived computations
+
+  Precono.content_key(diagnostic, input_digest = nil)
+  Precono.filter_by_artifacts(diagnostics, artifacts)
+  Precono.escalate_multiplicity(diagnostics, input_digest = nil)
+  Precono.attestation(diagnostics, tool: { "name" => "acme" }, input_digest: digest)
+
+  baseline = Precono::Baseline.from_json(json)
+  baseline.diff(diagnostics)    #=> {"new"=>[...], "resolved"=>[...], "unchanged"=>[...], "counts"=>{...}}
+  baseline.update(diagnostics).to_json
+
++Baseline+ documents are +{"schema_version": "0.3.0", "keys": {"<hex>": <count>}}+.
++escalate_multiplicity+ promotes repeated diagnostics one severity step per
+additional occurrence of the same content key, capped at +error+.
++attestation+ returns an in-toto Statement over the canonical Diagnostics
+payload.
+
+=== Export projections
+
+  Precono.to_sarif(diagnostics)                          # SARIF 2.1.0
+  Precono.to_lsp(diagnostics, documents = {})            # LSP 3.17 diagnostics
+  Precono.to_lsp_code_actions(diagnostics, documents = {})
+  Precono.to_otlp(diagnostics)                           # OTLP JSON logs
+
+Each accepts a +Precono::Diagnostics+ model, a +{"diagnostics": [...]}+
+payload hash, an array of diagnostics or a single diagnostic. LSP position
+conversion uses 0-based offsets over LF-normalised document text (UTF-16
+code-unit columns) when +documents+ maps the artifact to its text.
+
+=== Classification and redaction
+
+  Precono::CLASSIFICATIONS  #=> ["public", "internal", "private", "secret"]
+  Precono.most_restrictive_classification("public", "secret") #=> "secret"
+
+  Precono.redact(message, max_classification: "internal", extensions: registry.extensions)
+  Precono.restrict(message, max_classification: "internal", extensions: registry.extensions)
+  Precono.restrict_for_sink(messages, max_classification: "internal", extensions: registry.extensions)
+  Precono.sink_allows?("internal", message, extensions: registry.extensions)
+
+Labels order +public < internal < private < secret+; the most restrictive
+label in scope wins. +redact+ replaces payload values classified above the
+maximum with +"[redacted]"+ using the message classification combined with
+declared extension classifications (and channel classifications for
++LogEvent+s). +restrict_for_sink+ drops messages above the maximum.
+
+=== Stream helpers
+
+  stream = Precono.encode_stream(
+    messages,
+    process: { "pid" => 42, "runtime" => "ruby" },
+    correlation_id: "corr-1",
+    timestamp: "2026-12-29T02:00:00Z",
+    start_seq: 0
+  )
+  Precono.decode_stream(stream)       #=> [Precono::StreamEnvelope, ...]
+  Precono.sink_from_env(ENV)          # PRECONO_ENDPOINT, PRECONO_SINK, "jsonl://stdout"
+  Precono.correlation_id_from_env(ENV) # PRECONO_CORRELATION_ID or TRACEPARENT trace-id
+
++encode_stream+ emits LF-terminated canonical JSONL envelopes; +decode_stream+
+ignores blank lines, validates each line and returns parsed +StreamEnvelope+
+models.
+
+=== Profiles and registry
+
+A library declares a profile fragment (its +source+, code prefixes, code
+dictionary entries, extension attributes and channels) and the host
+aggregates them. Acme never depends on globex: the host queries
+provider APIs and builds a registry.
+
+  registry = Precono::Registry.new([acme_profile, globex_profile])
+  registry.sources    #=> ["acme", "globex"]
+  registry.codes      # merged diagnostic-code dictionary
+  registry.channels   # declared channels
+  registry.resolve_code("LIFECYCLE_LEGACY")  #=> "LIFECYCLE_NEW"
+  registry.describe_profile(acme_profile)
+  registry.validate("diagnostic", diagnostic.to_h)
+  registry.validate("diagnostic", diagnostic.to_h, strict: true)
+
++Precono.profile_digest(profile)+ is the lowercase hex SHA-256 of the
+canonical JSON of the profile with the top-level +signature+ member removed.
++Precono.describe_profile(profile)+ returns the profile name, version (default
++"0.3.0"), source, schema_version, sorted codes, declared channels, sorted
+extensions and code_prefixes.
 
 === Channels, log events and collections
 
@@ -114,19 +292,6 @@ semantics: +schema_version+ defaults to the current version, unknown
 top-level fields are preserved in +unmapped+ and written back on
 serialization, and invalid lines raise +Precono::ValidationError+.
 
-=== Profiles and registry
-
-A library declares a profile fragment (its +source+, code prefixes, code
-dictionary entries, extension attributes and channels) and the host
-aggregates them. Acme never depends on globex: the host queries
-provider APIs and builds a registry.
-
-  registry = Precono::Registry.new([acme_profile, globex_profile])
-  registry.sources    #=> ["acme", "globex"]
-  registry.codes      # merged diagnostic-code dictionary
-  registry.channels   # declared channels
-  registry.validate("diagnostic", diagnostic.to_h)
-
 === Abstract Location (schema 0.2)
 
 A +Precono::Location+ is an abstract, platform-neutral locator: artifact URI
@@ -158,13 +323,13 @@ serialization and never land in +unmapped+.
 
 === Command-line interface
 
-The gem ships a +precono+ executable for validating and canonicalizing
-Precono JSON documents.
+The gem ships a +precono+ executable for validating, collecting and
+canonicalizing Precono JSON documents.
 
 Validate documents. The message type is detected from the document fields:
 +diagnostics+ is a +Diagnostics+ payload; +channel+ plus +timestamp+ is a
 +LogEvent+; +severity+ plus +code+ is a +Diagnostic+; +name+ plus +level+
-plus +source+ is a +Channel+.
+plus +source+ is a +Channel+; a +message+ object is a +StreamEnvelope+.
 
   precono validate FILE...
 
@@ -177,13 +342,23 @@ declared metadata extensions); the profile files themselves are also linted,
 including their declared channels and extensions. +--profile+ and
 +--registry+ are both repeatable and each accepts a profile
 fragment, an array of fragments, or a registry object with a +profiles+
-map; all profiles are combined into one registry:
+map; all profiles are combined into one registry. +--strict+ additionally
+checks diagnostic codes against the profile code dictionary
+(+unknown_code+ / +deprecated_code+):
 
   precono validate --profile acme.json --registry profiles.json message.json
+  precono validate --profile lifecycle.json --strict message.json
 
 Each +Diagnostics+ payload is checked item by item against the registry,
 with pointers relative to the collection (+/diagnostics/<index>/...+). When
 no +FILE+ is given, the profile files are only linted.
+
+Collect all Diagnostic messages from JSON or JSONL inputs (bare messages,
++Diagnostics+ payloads or stream envelopes) in input order into one
++Diagnostics+ JSON payload:
+
+  precono collect --merge [--profile FILE]... [--registry FILE]... [--strict] \
+    [--output FILE] FILE...
 
 Canonicalize a JSON document (RFC 8785, for hashing and signing):
 
@@ -217,7 +392,8 @@ Build the gem:
 
 == Packaging and distribution
 
-The gem is pure Ruby: stdlib only (+json+, and +optparse+ in the CLI), no native
+The gem is pure Ruby: stdlib only (+json+, +digest+, +time+, and +optparse+ in
+the CLI), no native
 extensions, no runtime dependencies, and +spec.platform+ is
 +Gem::Platform::RUBY+. There are therefore no platform-specific gem variants
 to build or publish: +gem build precono.gemspec+ produces one

@@ -6,8 +6,9 @@ require "optparse"
 module Precono
   # Command-line interface for the precono gem:
   #
-  #   precono validate [--profile FILE]... [--registry FILE]... FILE...
+  #   precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE...
   #   precono canonicalize FILE
+  #   precono collect --merge [--profile FILE]... [--registry FILE]... [--strict] [--output FILE] FILE...
   class CLI
     EXIT_OK = 0
     EXIT_INVALID = 1
@@ -33,14 +34,7 @@ module Precono
     # Detect the Precono target type of a parsed JSON document from the
     # fields it carries (PS 0001 JSON adapter dispatch rules).
     def self.detect_target(document)
-      return nil unless document.is_a?(Hash)
-
-      return "diagnostics" if document.key?("diagnostics")
-      return "log_event" if document.key?("channel") && document.key?("timestamp")
-      return "diagnostic" if document.key?("severity") && document.key?("code")
-      return "channel" if document.key?("name") && document.key?("level") && document.key?("source")
-
-      nil
+      Dispatch.document_target(document)
     end
 
     def initialize(out: $stdout, err: $stderr)
@@ -62,6 +56,8 @@ module Precono
         run_validate(args)
       when "canonicalize"
         run_canonicalize(args)
+      when "collect"
+        run_collect(args)
       else
         @err.puts("precono: unknown command: #{command}")
         @err.puts(usage)
@@ -78,6 +74,7 @@ module Precono
         Commands:
           validate      Validate Precono JSON documents against the schema
           canonicalize  Print RFC 8785 (JCS) canonical JSON of a JSON document
+          collect       Collect Diagnostic messages from JSON/JSONL into one Diagnostics payload
 
         Options:
           -h, --help     Show this help
@@ -90,8 +87,9 @@ module Precono
     def run_validate(argv)
       profile_paths = []
       registry_paths = []
+      strict = false
       parser = OptionParser.new do |opts|
-        opts.banner = "Usage: precono validate [--profile FILE]... [--registry FILE]... FILE..."
+        opts.banner = "Usage: precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE..."
         opts.separator ""
         opts.separator "Validate Precono JSON documents against the schema. The document type"
         opts.separator "is detected from its fields:"
@@ -99,6 +97,7 @@ module Precono
         opts.separator "  channel + timestamp    -> LogEvent"
         opts.separator "  severity + code        -> Diagnostic"
         opts.separator "  name + level + source  -> Channel"
+        opts.separator "  message (object)       -> StreamEnvelope"
         opts.separator ""
         opts.separator "Options:"
         opts.on("--profile FILE", "Profile fragment JSON file (repeatable)") do |path|
@@ -108,6 +107,10 @@ module Precono
                 "Profile-registry JSON file: a fragment, an array of fragments, or a " \
                 "\"profiles\" map (repeatable)") do |path|
           registry_paths << path
+        end
+        opts.on("--strict",
+                "Also validate diagnostic codes against the profile code dictionary") do
+          strict = true
         end
         opts.on("-h", "--help", "Show this help") do
           @out.puts(opts)
@@ -146,7 +149,7 @@ module Precono
           next
         end
 
-        violations = validate_document(target, document, profiles)
+        violations = validate_document(target, document, profiles, strict)
         next if violations.empty?
 
         failed = true
@@ -197,6 +200,111 @@ module Precono
       EXIT_USAGE
     end
 
+    def run_collect(argv)
+      profile_paths = []
+      registry_paths = []
+      strict = false
+      output_path = nil
+      parser = OptionParser.new do |opts|
+        opts.banner = "Usage: precono collect --merge [--profile FILE]... [--registry FILE]... " \
+                      "[--strict] [--output FILE] FILE..."
+        opts.separator ""
+        opts.separator "Collect all Diagnostic messages from JSON or JSONL inputs (bare messages,"
+        opts.separator "Diagnostics payloads or stream envelopes) in input order and write one"
+        opts.separator "Diagnostics JSON payload."
+        opts.separator ""
+        opts.separator "Options:"
+        opts.on("--merge", "Merge all collected diagnostics into one Diagnostics payload") do
+          # merge is the only collect mode
+        end
+        opts.on("--profile FILE", "Profile fragment JSON file (repeatable)") do |path|
+          profile_paths << path
+        end
+        opts.on("--registry FILE",
+                "Profile-registry JSON file: a fragment, an array of fragments, or a " \
+                "\"profiles\" map (repeatable)") do |path|
+          registry_paths << path
+        end
+        opts.on("--strict",
+                "Also validate diagnostic codes against the profile code dictionary") do
+          strict = true
+        end
+        opts.on("--output FILE", "Write the Diagnostics payload to FILE instead of stdout") do |path|
+          output_path = path
+        end
+        opts.on("-h", "--help", "Show this help") do
+          @out.puts(opts)
+          return EXIT_OK
+        end
+      end
+      parser.parse!(argv)
+
+      files = argv
+      if files.empty?
+        @err.puts(parser)
+        return EXIT_USAGE
+      end
+
+      failed = false
+      profiles = load_profiles(profile_paths + registry_paths) do |path, violation|
+        failed = true
+        @out.puts(format_violation(path, violation))
+      end
+      failed = true if profiles.nil?
+      profiles ||= []
+
+      collected = []
+      files.each do |path|
+        begin
+          documents = parse_documents(path)
+        rescue InvalidJsonError => e
+          @err.puts(e.message)
+          failed = true
+          next
+        end
+
+        documents.each do |document|
+          target = self.class.detect_target(document)
+          if target.nil?
+            @err.puts("#{path}: cannot determine Precono message type")
+            failed = true
+            next
+          end
+
+          violations = validate_document(target, document, profiles, strict)
+          unless violations.empty?
+            failed = true
+            violations.each { |violation| @out.puts(format_violation(path, violation)) }
+            next
+          end
+
+          collected.concat(extract_diagnostics(target, document))
+        end
+      end
+
+      return EXIT_INVALID if failed
+
+      payload = Diagnostics.new(diagnostics: collected)
+      json = JSON.generate(payload.to_h)
+      if output_path.nil?
+        @out.puts(json)
+      else
+        begin
+          File.write(output_path, "#{json}\n")
+        rescue SystemCallError, IOError => e
+          raise UsageError, "cannot write #{output_path}: #{e.message}"
+        end
+      end
+      EXIT_OK
+    rescue UsageError => e
+      @err.puts("precono collect: #{e.message}")
+      EXIT_USAGE
+    rescue OptionParser::ParseError => e
+      @err.puts("precono collect: #{e.message}")
+      @err.puts(parser)
+      EXIT_USAGE
+    end
+
     # Read and parse one JSON file.
     def parse_file(path)
       content = File.read(path)
@@ -205,6 +313,37 @@ module Precono
       raise UsageError, "cannot read #{path}: #{e.message}"
     rescue JSON::ParserError => e
       raise InvalidJsonError.new(path, e.message)
+    end
+
+    # Read JSON or JSONL documents from one file: a single JSON document, a
+    # JSON array of documents, or JSONL with one JSON value per non-blank line.
+    def parse_documents(path)
+      content =
+        begin
+          File.read(path)
+        rescue Errno::ENOENT, Errno::EACCES, Errno::EISDIR, IOError => e
+          raise UsageError, "cannot read #{path}: #{e.message}"
+        end
+
+      begin
+        parsed = JSON.parse(content)
+        return parsed.is_a?(Array) ? parsed : [parsed]
+      rescue JSON::ParserError
+        # fall through to JSONL parsing
+      end
+
+      documents = []
+      content.each_line do |line|
+        stripped = line.strip
+        next if stripped.empty?
+
+        begin
+          documents << JSON.parse(stripped)
+        rescue JSON::ParserError => e
+          raise InvalidJsonError.new(path, e.message)
+        end
+      end
+      documents
     end
 
     # Load profile fragments from --profile and --registry files, yielding
@@ -248,34 +387,85 @@ module Precono
       end
     end
 
-    def validate_document(target, document, profiles)
+    def validate_document(target, document, profiles, strict = false)
       return Precono.validate(target, document) if profiles.empty?
 
-      if target == "diagnostics"
-        validate_diagnostics(document, profiles)
+      case target
+      when "diagnostics"
+        validate_diagnostics(document, profiles, strict)
+      when "stream_envelope"
+        validate_stream_envelope(document, profiles, strict)
       else
-        Precono.validate_with_registry(target, document, profiles)
+        Precono.validate_with_registry(target, document, profiles, strict: strict)
       end
     end
 
     # Validate a Diagnostics payload: schema validation on the wrapper plus
     # profile-registry validation of each diagnostic item, with pointers
     # relative to the collection (/diagnostics/<index>/...).
-    def validate_diagnostics(document, profiles)
+    def validate_diagnostics(document, profiles, strict = false)
       violations = Precono.validate("diagnostics", document)
       items = document.is_a?(Hash) ? document["diagnostics"] : nil
       if items.is_a?(Array)
         items.each_with_index do |item, index|
-          Precono.validate_with_registry("diagnostic", item, profiles).each do |violation|
-            violations << Violation.new(
-              pointer: "/diagnostics/#{index}#{violation.pointer}",
-              keyword: violation.keyword,
-              message: violation.message
-            )
+          Precono.validate_with_registry("diagnostic", item, profiles, strict: strict).each do |violation|
+            violations << rebase(violation, "/diagnostics/#{index}")
           end
         end
       end
       violations.uniq { |violation| [violation.pointer, violation.keyword] }
+    end
+
+    # Validate a StreamEnvelope: schema validation of envelope and message,
+    # plus profile-registry validation of diagnostic messages.
+    def validate_stream_envelope(document, profiles, strict = false)
+      violations = Precono.validate("stream_envelope", document)
+      message = document.is_a?(Hash) ? document["message"] : nil
+      if message.is_a?(Hash)
+        case Dispatch.message_target(message)
+        when "diagnostic"
+          Precono.validate_with_registry("diagnostic", message, profiles, strict: strict).each do |violation|
+            violations << rebase(violation, "/message")
+          end
+        when "diagnostics"
+          items = message["diagnostics"]
+          if items.is_a?(Array)
+            items.each_with_index do |item, index|
+              Precono.validate_with_registry("diagnostic", item, profiles, strict: strict).each do |violation|
+                violations << rebase(violation, "/message/diagnostics/#{index}")
+              end
+            end
+          end
+        end
+      end
+      violations.uniq { |violation| [violation.pointer, violation.keyword] }
+    end
+
+    def rebase(violation, prefix)
+      Violation.new(
+        pointer: "#{prefix}#{violation.pointer}",
+        keyword: violation.keyword,
+        message: violation.message
+      )
+    end
+
+    # Extract the Diagnostic models carried by a validated document.
+    def extract_diagnostics(target, document)
+      case target
+      when "diagnostic"
+        [Diagnostic.from_hash(document)]
+      when "diagnostics"
+        Diagnostics.from_hash(document).diagnostics
+      when "stream_envelope"
+        envelope = StreamEnvelope.from_hash(document)
+        case envelope.message
+        when Diagnostic then [envelope.message]
+        when Diagnostics then envelope.message.diagnostics
+        else []
+        end
+      else
+        []
+      end
     end
 
     def format_violation(path, violation)

@@ -8,18 +8,19 @@ module Precono
   # +unmapped+ and written back at the top level on serialization.
   class Diagnostic < Data.define(
     :schema_version, :code, :severity, :message, :source,
-    :status, :location, :notes, :related, :correlation_id, :metadata,
+    :status, :classification, :location, :notes, :related, :fix,
+    :correlation_id, :metadata,
     :jsonld_context, :jsonld_type, :jsonld_id, :unmapped
   )
     KNOWN_KEYS = %w[
-      schema_version code severity message source status location notes
-      related correlation_id metadata @context @type @id unmapped
+      schema_version code severity message source status classification
+      location notes related fix correlation_id metadata @context @type @id unmapped
     ].freeze
 
     def initialize(
       schema_version: Precono::SCHEMA_VERSION,
       code:, severity:, message:, source:,
-      status: nil, location: nil, notes: nil, related: nil,
+      status: nil, classification: nil, location: nil, notes: nil, related: nil, fix: nil,
       correlation_id: nil, metadata: nil,
       jsonld_context: nil, jsonld_type: nil, jsonld_id: nil, unmapped: nil
     )
@@ -35,11 +36,13 @@ module Precono
         "source" => source
       }
       raw["status"] = status unless status.nil?
+      raw["classification"] = classification unless classification.nil?
       raw["location"] = loc.is_a?(Location) ? loc.to_h : location unless location.nil?
       raw["notes"] = notes unless notes.nil?
       if !related.nil?
         raw["related"] = rel.is_a?(Array) ? rel.map { |item| item.is_a?(RelatedDiagnostic) ? item.to_h : item } : related
       end
+      raw["fix"] = fix unless fix.nil?
       raw["correlation_id"] = correlation_id unless correlation_id.nil?
       raw["metadata"] = metadata unless metadata.nil?
       raw["@context"] = jsonld_context unless jsonld_context.nil?
@@ -58,9 +61,11 @@ module Precono
         message: DeepFreeze.call(message),
         source: DeepFreeze.call(source),
         status: DeepFreeze.call(status),
+        classification: DeepFreeze.call(classification),
         location: loc,
         notes: DeepFreeze.call(notes),
         related: DeepFreeze.call(rel),
+        fix: DeepFreeze.call(fix),
         correlation_id: DeepFreeze.call(correlation_id),
         metadata: DeepFreeze.call(metadata),
         jsonld_context: DeepFreeze.call(jsonld_context),
@@ -90,9 +95,11 @@ module Precono
         message: input["message"],
         source: input["source"],
         status: input["status"],
+        classification: input["classification"],
         location: location,
         notes: input["notes"],
         related: related,
+        fix: input["fix"],
         correlation_id: input["correlation_id"],
         metadata: input["metadata"],
         jsonld_context: input["@context"],
@@ -118,9 +125,11 @@ module Precono
         "source" => source
       }
       out["status"] = status unless status.nil?
+      out["classification"] = classification unless classification.nil?
       out["location"] = location.to_h if location
       out["notes"] = notes unless notes.nil?
       out["related"] = related.map(&:to_h) unless related.nil?
+      out["fix"] = fix unless fix.nil?
       out["correlation_id"] = correlation_id unless correlation_id.nil?
       out["metadata"] = metadata unless metadata.nil?
       out["@context"] = jsonld_context unless jsonld_context.nil?

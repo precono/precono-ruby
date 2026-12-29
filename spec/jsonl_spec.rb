@@ -58,7 +58,7 @@ RSpec.describe "JSONL stream helpers" do
       line = klass.to_jsonl([diagnostic_one]).chomp
 
       expect(line).to start_with('{"code":"ACME_PARSE_ERROR"')
-      expect(line).to include('"schema_version":"0.2.0"')
+      expect(line).to include('"schema_version":"0.3.0"')
       expect(Precono.canonical_json(JSON.parse(line))).to eq(line)
     end
 
@@ -91,10 +91,10 @@ RSpec.describe "JSONL stream helpers" do
       raw = '{"code":"ACME_PARSE_ERROR","severity":"error","message":"m","source":"acme","future_flag":true}'
       parsed = klass.from_jsonl(raw).first
 
-      expect(parsed.schema_version).to eq("0.2.0")
+      expect(parsed.schema_version).to eq("0.3.0")
       expect(parsed.unmapped).to eq("future_flag" => true)
       expect(JSON.parse(klass.to_jsonl([parsed]).chomp))
-        .to eq(JSON.parse(raw).merge("schema_version" => "0.2.0"))
+        .to eq(JSON.parse(raw).merge("schema_version" => "0.3.0"))
     end
 
     it "raises ValidationError for an invalid line" do
@@ -135,7 +135,7 @@ RSpec.describe "JSONL stream helpers" do
       raw = '{"timestamp":"2026-12-29T02:00:00Z","channel":"acme.parse","level":"info","extra":1}'
       parsed = klass.from_jsonl("\n#{raw}\n \n").first
 
-      expect(parsed.schema_version).to eq("0.2.0")
+      expect(parsed.schema_version).to eq("0.3.0")
       expect(parsed.unmapped).to eq("extra" => 1)
       expect(klass.from_jsonl("")).to eq([])
     end
