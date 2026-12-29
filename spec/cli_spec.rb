@@ -1,0 +1,321 @@
+# frozen_string_literal: true
+
+require_relative "spec_helper"
+require "json"
+require "open3"
+require "rbconfig"
+require "stringio"
+require "tmpdir"
+
+RSpec.describe Precono::CLI do
+  around do |example|
+    Dir.mktmpdir("precono-cli") do |dir|
+      @dir = dir
+      example.run
+    end
+  end
+
+  let(:out) { StringIO.new }
+  let(:err) { StringIO.new }
+
+  let(:diagnostic) do
+    {
+      "code" => "ACME_PARSE_ERROR",
+      "severity" => "error",
+      "message" => "Unexpected token at line 1",
+      "source" => "acme"
+    }
+  end
+
+  let(:diagnostics) { { "diagnostics" => [diagnostic] } }
+
+  let(:log_event) do
+    {
+      "timestamp" => "2026-12-29T02:00:00Z",
+      "channel" => "acme.parse",
+      "level" => "info",
+      "message" => "Parsing started"
+    }
+  end
+
+  let(:channel) do
+    { "name" => "acme.parse", "level" => "info", "source" => "acme" }
+  end
+
+  let(:profiles_doc) do
+    JSON.parse(File.read(File.expand_path("../testsuite/vectors/profiles.json", __dir__)))
+  end
+
+  def run_cli(*argv)
+    code = described_class.run(argv, out: out, err: err)
+    [code, out.string, err.string]
+  end
+
+  def write_json(name, document)
+    path = File.join(@dir, name)
+    File.write(path, JSON.generate(document))
+    path
+  end
+
+  def write_raw(name, text)
+    path = File.join(@dir, name)
+    File.write(path, text)
+    path
+  end
+
+  describe "detect_target" do
+    it "dispatches on the document fields" do
+      expect(described_class.detect_target("diagnostics" => [])).to eq("diagnostics")
+      expect(described_class.detect_target("channel" => "acme.parse",
+                                           "timestamp" => "2026-12-29T02:00:00Z")).to eq("log_event")
+      expect(described_class.detect_target("severity" => "error", "code" => "X")).to eq("diagnostic")
+      expect(described_class.detect_target("name" => "acme.parse", "level" => "info",
+                                           "source" => "acme")).to eq("channel")
+      expect(described_class.detect_target("other" => true)).to be_nil
+      expect(described_class.detect_target([])).to be_nil
+    end
+  end
+
+  describe "precono validate" do
+    it "accepts valid Diagnostic, Diagnostics, LogEvent and Channel documents" do
+      paths = [
+        write_json("diagnostic.json", diagnostic),
+        write_json("diagnostics.json", diagnostics),
+        write_json("event.json", log_event),
+        write_json("channel.json", channel)
+      ]
+
+      code, stdout, stderr = run_cli("validate", *paths)
+      expect(code).to eq(0)
+      expect(stdout).to eq("")
+      expect(stderr).to eq("")
+    end
+
+    it "reports one line per violation and exits non-zero" do
+      path = write_json("bad.json", diagnostic.merge("severity" => "critical"))
+
+      code, stdout, stderr = run_cli("validate", path)
+      expect(code).to eq(1)
+      expect(stdout.lines).to eq(["#{path}: /severity [enum]\n"])
+      expect(stderr).to eq("")
+    end
+
+    it "reports multiple violations on separate lines" do
+      path = write_json("bad.json", diagnostic.merge("severity" => "critical", "code" => "acme lowercase"))
+
+      code, stdout, = run_cli("validate", path)
+      expect(code).to eq(1)
+      expect(stdout.lines).to contain_exactly(
+        "#{path}: /severity [enum]\n",
+        "#{path}: /code [pattern]\n"
+      )
+    end
+
+    it "reports violations inside a Diagnostics payload with indexed pointers" do
+      bad_item = diagnostic.merge("code" => "acme lowercase")
+      path = write_json("bad-diagnostics.json", { "diagnostics" => [diagnostic, bad_item] })
+
+      code, stdout, = run_cli("validate", path)
+      expect(code).to eq(1)
+      expect(stdout.lines).to eq(["#{path}: /diagnostics/1/code [pattern]\n"])
+    end
+
+    it "reports invalid JSON and documents of unknown type" do
+      bad_json = write_raw("broken.json", "{not json")
+      unknown = write_json("unknown.json", { "hello" => "world" })
+
+      code, stdout, stderr = run_cli("validate", bad_json, unknown)
+      expect(code).to eq(1)
+      expect(stdout).to eq("")
+      expect(stderr).to include("#{bad_json}: invalid JSON")
+      expect(stderr).to include("#{unknown}: cannot determine Precono message type")
+    end
+
+    it "exits 2 for a missing file" do
+      missing = File.join(@dir, "missing.json")
+
+      code, _stdout, stderr = run_cli("validate", missing)
+      expect(code).to eq(2)
+      expect(stderr).to include("cannot read #{missing}")
+    end
+
+    it "exits 2 with usage when no files are given" do
+      code, _stdout, stderr = run_cli("validate")
+      expect(code).to eq(2)
+      expect(stderr).to include("Usage: precono validate")
+    end
+
+    it "documents --profile and --registry in validate --help" do
+      code, stdout, = run_cli("validate", "--help")
+      expect(code).to eq(0)
+      expect(stdout).to include("--profile FILE", "--registry FILE", "Usage: precono validate")
+    end
+
+    describe "--profile and --registry" do
+      let(:acme_profile_path) { write_json("acme.json", profiles_doc["profiles"]["acme"]) }
+
+      let(:registry_path) do
+        write_json("profiles.json", { "profiles" => profiles_doc["profiles"] })
+      end
+
+      it "accepts a diagnostic matching the profile (source, code, extension)" do
+        message = diagnostic.merge("metadata" => { "acme.record_id" => "REC-12345" })
+        path = write_json("message.json", message)
+
+        code, stdout, stderr = run_cli("validate", "--profile", acme_profile_path, path)
+        expect(code).to eq(0)
+        expect(stdout).to eq("")
+        expect(stderr).to eq("")
+      end
+
+      it "validates against the registry from --registry files" do
+        message = diagnostic.merge("code" => "GLOBEX_COMPILE_ERROR", "source" => "globex",
+                                   "metadata" => { "globex.document_type" => "article" })
+        path = write_json("message.json", message)
+
+        code, stdout, stderr = run_cli("validate", "--registry", registry_path, path)
+        expect(code).to eq(0)
+        expect(stdout).to eq("")
+        expect(stderr).to eq("")
+      end
+
+      it "combines profiles from --profile and --registry" do
+        message = diagnostic.merge("code" => "GLOBEX_COMPILE_ERROR", "source" => "globex")
+        path = write_json("message.json", message)
+
+        code, stdout, = run_cli("validate", "--profile", acme_profile_path,
+                                "--registry", registry_path, path)
+        expect(code).to eq(0)
+        expect(stdout).to eq("")
+      end
+
+      it "rejects an unregistered source, wrong code namespace and undeclared extension" do
+        bad_source = write_json("source.json", diagnostic.merge("source" => "unregistered",
+                                                                "code" => "UNREGISTERED_CODE"))
+        bad_code = write_json("code.json", diagnostic.merge("code" => "GLOBEX_COMPILE_ERROR"))
+        bad_ext = write_json("ext.json", diagnostic.merge("metadata" => { "acme.unknown_extension" => "x" }))
+
+        code, stdout, = run_cli("validate", "--profile", acme_profile_path,
+                                bad_source, bad_code, bad_ext)
+        expect(code).to eq(1)
+        expect(stdout.lines).to eq([
+          "#{bad_source}: /source [unregistered_source]\n",
+          "#{bad_code}: /code [namespace]\n",
+          "#{bad_ext}: /metadata/acme.unknown_extension [undeclared_extension]\n"
+        ])
+      end
+
+      it "rejects an extension of the wrong declared type" do
+        bad_type = write_json("type.json", diagnostic.merge("metadata" => { "acme.record_id" => 42 }))
+
+        code, stdout, = run_cli("validate", "--profile", acme_profile_path, bad_type)
+        expect(code).to eq(1)
+        expect(stdout.lines).to eq(["#{bad_type}: /metadata/acme.record_id [type]\n"])
+      end
+
+      it "validates each diagnostic item of a Diagnostics payload against the registry" do
+        path = write_json("collection.json",
+                          { "diagnostics" => [diagnostic, diagnostic.merge("source" => "globex")] })
+
+        code, stdout, = run_cli("validate", "--profile", acme_profile_path, path)
+        expect(code).to eq(1)
+        expect(stdout.lines).to eq(["#{path}: /diagnostics/1/source [unregistered_source]\n"])
+      end
+
+      it "lints profile files without message files" do
+        code, stdout, stderr = run_cli("validate", "--profile", acme_profile_path)
+        expect(code).to eq(0)
+        expect(stdout).to eq("")
+        expect(stderr).to eq("")
+      end
+
+      it "reports profile namespace lint violations" do
+        bad_profile = profiles_doc["profiles"]["acme"].merge(
+          "codes" => { "WRONG_PREFIX_CODE" => { "source" => "acme", "summary" => "Wrong." } }
+        )
+        path = write_json("bad-profile.json", bad_profile)
+
+        code, stdout, = run_cli("validate", "--profile", path)
+        expect(code).to eq(1)
+        expect(stdout.lines).to eq(["#{path}: /codes/WRONG_PREFIX_CODE [namespace]\n"])
+      end
+
+      it "reports profile JSON parse errors and exits non-zero" do
+        bad = write_raw("bad-profile.json", "{")
+
+        code, _stdout, stderr = run_cli("validate", "--profile", bad, write_json("m.json", diagnostic))
+        expect(code).to eq(1)
+        expect(stderr).to include("#{bad}: invalid JSON")
+      end
+    end
+  end
+
+  describe "precono canonicalize" do
+    it "prints RFC 8785 canonical JSON" do
+      path = write_raw("doc.json", '{ "b": 1, "a": "x", "n": 1.0 }')
+
+      code, stdout, stderr = run_cli("canonicalize", path)
+      expect(code).to eq(0)
+      expect(stdout).to eq("{\"a\":\"x\",\"b\":1,\"n\":1}\n")
+      expect(stderr).to eq("")
+    end
+
+    it "canonicalizes a Precono document" do
+      path = write_json("diag.json", diagnostic)
+
+      code, stdout, = run_cli("canonicalize", path)
+      expect(code).to eq(0)
+      expect(stdout).to eq("#{Precono.canonical_json(diagnostic)}\n")
+    end
+
+    it "exits 1 on invalid JSON" do
+      path = write_raw("bad.json", "{")
+
+      code, _stdout, stderr = run_cli("canonicalize", path)
+      expect(code).to eq(1)
+      expect(stderr).to include("#{path}: invalid JSON")
+    end
+
+    it "exits 2 with usage when given the wrong number of files" do
+      code, _stdout, stderr = run_cli("canonicalize")
+      expect(code).to eq(2)
+      expect(stderr).to include("Usage: precono canonicalize FILE")
+    end
+  end
+
+  describe "command dispatch" do
+    it "prints usage for --help" do
+      code, stdout, = run_cli("--help")
+      expect(code).to eq(0)
+      expect(stdout).to include("validate", "canonicalize", "Usage: precono COMMAND")
+    end
+
+    it "prints the version for --version" do
+      code, stdout, = run_cli("--version")
+      expect(code).to eq(0)
+      expect(stdout.strip).to eq(Precono::VERSION)
+    end
+
+    it "prints usage when run without a command" do
+      code, stdout, = run_cli
+      expect(code).to eq(0)
+      expect(stdout).to include("Usage: precono COMMAND")
+    end
+
+    it "exits 2 for an unknown command" do
+      code, _stdout, stderr = run_cli("frobnicate")
+      expect(code).to eq(2)
+      expect(stderr).to include("unknown command: frobnicate")
+    end
+  end
+
+  it "runs the bin/precono executable" do
+    path = write_json("doc.json", { "b" => 1, "a" => 2 })
+    bin = File.expand_path("../bin/precono", __dir__)
+
+    stdout, stderr, status = Open3.capture3(RbConfig.ruby, bin, "canonicalize", path)
+    expect(status.exitstatus).to eq(0)
+    expect(stderr).to eq("")
+    expect(stdout).to eq("{\"a\":2,\"b\":1}\n")
+  end
+end

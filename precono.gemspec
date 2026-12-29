@@ -27,12 +27,14 @@ Gem::Specification.new do |spec|
     "rubygems_mfa_required" => "true"
   }
 
-  spec.files = Dir.glob("{lib,precono-schema/schema}/**/*").select { |path| File.file?(path) } + %w[
+  spec.files = Dir.glob("{bin,lib,precono-schema/schema}/**/*").select { |path| File.file?(path) } + %w[
     HISTORY.md
     LICENSE
     README.adoc
     precono.gemspec
   ]
+  spec.bindir = "bin"
+  spec.executables = ["precono"]
   spec.require_paths = ["lib"]
 
   spec.required_ruby_version = ">= 3.1.0"

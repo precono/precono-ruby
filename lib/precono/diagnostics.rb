@@ -66,6 +66,24 @@ module Precono
       from_hash(parsed)
     end
 
+    # Serialize a Diagnostics collection (or an array of Diagnostic / hashes)
+    # as newline-delimited JSON: one canonical JSON diagnostic per line.
+    def self.to_jsonl(value)
+      collection =
+        case value
+        when Diagnostics then value
+        when Diagnostic then new(diagnostics: [value])
+        else new(diagnostics: value)
+        end
+      Jsonl.encode(collection.diagnostics)
+    end
+
+    # Parse newline-delimited diagnostics. Blank lines are ignored; each line
+    # is parsed with Diagnostic.from_json semantics.
+    def self.from_jsonl(jsonl)
+      Jsonl.decode(jsonl) { |line| Diagnostic.from_json(line) }
+    end
+
     def to_h
       out = {
         "schema_version" => schema_version,
