@@ -3,8 +3,8 @@
 module Precono
   # A registry aggregates profile fragments declared by libraries: their
   # sources, code dictionary, extension declarations and channels. A host (for
-  # example metanorma) builds a Registry from the providers it knows about and
-  # validates messages against it; libraries never depend on the host.
+  # builds a Registry from the providers it knows about and validates messages
+  # against it; libraries never depend on the host.
   class Registry
     attr_reader :profiles
 

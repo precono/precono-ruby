@@ -5,30 +5,30 @@ require_relative "spec_helper"
 RSpec.describe Precono::Diagnostic do
   let(:minimal) do
     {
-      "code" => "RELATON_PARSE_ERROR",
+      "code" => "ACME_PARSE_ERROR",
       "severity" => "error",
       "message" => "Unexpected token at line 1",
-      "source" => "relaton"
+      "source" => "acme"
     }
   end
 
   it "constructs from keyword arguments and applies the schema_version default" do
     diagnostic = described_class.new(
-      code: "RELATON_PARSE_ERROR",
+      code: "ACME_PARSE_ERROR",
       severity: "error",
       message: "Unexpected token at line 1",
-      source: "relaton"
+      source: "acme"
     )
     expect(diagnostic.schema_version).to eq("0.1.0")
     expect(diagnostic).to be_frozen
-    expect(diagnostic.to_h).to eq("schema_version" => "0.1.0", "code" => "RELATON_PARSE_ERROR",
+    expect(diagnostic.to_h).to eq("schema_version" => "0.1.0", "code" => "ACME_PARSE_ERROR",
                                   "severity" => "error", "message" => "Unexpected token at line 1",
-                                  "source" => "relaton")
+                                  "source" => "acme")
   end
 
   it "raises ValidationError on invalid attributes" do
     expect do
-      described_class.new(code: "bad code", severity: "error", message: "m", source: "relaton")
+      described_class.new(code: "bad code", severity: "error", message: "m", source: "acme")
     end.to raise_error(Precono::ValidationError) do |error|
       expect(error.violations.map { |v| [v.pointer, v.keyword] }).to include(["/code", "pattern"])
     end
@@ -45,7 +45,7 @@ RSpec.describe Precono::Diagnostic do
     diagnostic = described_class.from_hash(
       minimal.merge(
         "location" => { "document" => "sources/a.adoc", "line" => 3, "span" => { "start" => 0, "end" => 4 } },
-        "related" => [{ "code" => "RELATON_ITEM_NOT_FOUND", "message" => "See also" }],
+        "related" => [{ "code" => "ACME_ITEM_NOT_FOUND", "message" => "See also" }],
         "notes" => ["Note one."]
       )
     )
@@ -53,7 +53,7 @@ RSpec.describe Precono::Diagnostic do
     expect(diagnostic.location.span).to be_a(Precono::Span)
     expect(diagnostic.location.span.end).to eq(4)
     expect(diagnostic.related.first).to be_a(Precono::RelatedDiagnostic)
-    expect(diagnostic.related.first.code).to eq("RELATON_ITEM_NOT_FOUND")
+    expect(diagnostic.related.first.code).to eq("ACME_ITEM_NOT_FOUND")
     expect(diagnostic.notes).to eq(["Note one."])
   end
 
@@ -71,12 +71,12 @@ RSpec.describe Precono::Diagnostic do
 
   it "serializes status, correlation_id and metadata" do
     diagnostic = described_class.from_hash(
-      minimal.merge("status" => "resolved", "correlation_id" => "id-1", "metadata" => { "relaton.bibitem_id" => "ISO 1" })
+      minimal.merge("status" => "resolved", "correlation_id" => "id-1", "metadata" => { "acme.record_id" => "ISO 1" })
     )
     expect(diagnostic.to_h).to include(
       "status" => "resolved",
       "correlation_id" => "id-1",
-      "metadata" => { "relaton.bibitem_id" => "ISO 1" }
+      "metadata" => { "acme.record_id" => "ISO 1" }
     )
   end
 end

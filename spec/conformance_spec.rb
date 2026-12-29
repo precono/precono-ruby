@@ -84,14 +84,14 @@ RSpec.describe "Precono conformance testsuite" do
         entry["rejected"].each do |rejected|
           target, input, pointer = case name
                                    when "severity"
-                                     ["diagnostic", { "code" => "RELATON_PARSE_ERROR", "severity" => rejected,
-                                                      "message" => "m", "source" => "relaton" }, "/severity"]
+                                     ["diagnostic", { "code" => "ACME_PARSE_ERROR", "severity" => rejected,
+                                                      "message" => "m", "source" => "acme" }, "/severity"]
                                    when "status"
-                                     ["diagnostic", { "code" => "RELATON_PARSE_ERROR", "severity" => "error",
-                                                      "message" => "m", "source" => "relaton", "status" => rejected }, "/status"]
+                                     ["diagnostic", { "code" => "ACME_PARSE_ERROR", "severity" => "error",
+                                                      "message" => "m", "source" => "acme", "status" => rejected }, "/status"]
                                    else
-                                     ["channel", { "name" => "metanorma.compile", "level" => rejected,
-                                                   "source" => "metanorma" }, "/level"]
+                                     ["channel", { "name" => "globex.compile", "level" => rejected,
+                                                   "source" => "globex" }, "/level"]
                                    end
           expect(error_pairs(Precono.validate(target, input))).to include([pointer, "enum"])
         end

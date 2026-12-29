@@ -9,10 +9,10 @@ RSpec.describe "Ractor safety" do
 
   let(:diagnostic_hash) do
     {
-      "code" => "STANDOC_XREF_UNRESOLVED",
+      "code" => "VALIDATE_XREF_UNRESOLVED",
       "severity" => "warning",
       "message" => "Unresolved cross-reference.",
-      "source" => "metanorma",
+      "source" => "globex",
       "location" => {
         "document" => "sources/a.adoc",
         "line" => 42,
@@ -20,7 +20,7 @@ RSpec.describe "Ractor safety" do
         "span" => { "start" => 10, "end" => 20 }
       },
       "notes" => ["Check the anchor name."],
-      "metadata" => { "metanorma.document_type" => "article" },
+      "metadata" => { "globex.document_type" => "article" },
       "correlation_id" => "id-1"
     }
   end
@@ -40,10 +40,10 @@ RSpec.describe "Ractor safety" do
   end
 
   it "produces shareable channels, log events and diagnostics collections" do
-    channel = Precono::Channel.from_hash("name" => "metanorma.compile", "level" => "info", "source" => "metanorma")
+    channel = Precono::Channel.from_hash("name" => "globex.compile", "level" => "info", "source" => "globex")
     event = Precono::LogEvent.from_hash(
       "timestamp" => "2026-12-29T02:00:00Z",
-      "channel" => "metanorma.compile",
+      "channel" => "globex.compile",
       "level" => "info",
       "attributes" => { "duration_ms" => 1200 }
     )
@@ -61,7 +61,7 @@ RSpec.describe "Ractor safety" do
     diagnostic = Precono::Diagnostic.from_hash(diagnostic_hash)
     ractor = Ractor.new(diagnostic) { |value| [value.code, value.to_h, value.unmapped] }
     code, hash, unmapped = ractor_value(ractor)
-    expect(code).to eq("STANDOC_XREF_UNRESOLVED")
+    expect(code).to eq("VALIDATE_XREF_UNRESOLVED")
     expect(hash).to eq(diagnostic.to_h)
     expect(unmapped).to eq({})
   end
@@ -69,10 +69,10 @@ RSpec.describe "Ractor safety" do
   it "validates and parses inside a Ractor" do
     ractor = Ractor.new do
       input = {
-        "code" => "RELATON_PARSE_ERROR",
+        "code" => "ACME_PARSE_ERROR",
         "severity" => "error",
         "message" => "Bad record",
-        "source" => "relaton"
+        "source" => "acme"
       }
       [Precono.validate("diagnostic", input), Precono::Diagnostic.from_hash(input).schema_version]
     end

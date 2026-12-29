@@ -10,7 +10,7 @@ Gem::Specification.new do |spec|
   spec.authors = ["Ribose Inc."]
   spec.email = ["open.source@ribose.com"]
 
-  spec.summary = "Diagnostics and logging-channel message contract for the Metanorma stack."
+  spec.summary = "Diagnostics and logging-channel message contract for multi-library toolchains."
   spec.description = "Precono is the shared core data model for harmonized diagnostics and " \
                      "logging channels: frozen, Ractor-safe Diagnostic, Location, Channel, LogEvent " \
                      "and Diagnostics value objects with schema-driven validation, shared enums and " \
