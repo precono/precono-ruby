@@ -326,10 +326,11 @@ serialization and never land in +unmapped+.
 The gem ships a +precono+ executable for validating, collecting and
 canonicalizing Precono JSON documents.
 
-Validate documents. The message type is detected from the document fields:
-+diagnostics+ is a +Diagnostics+ payload; +channel+ plus +timestamp+ is a
-+LogEvent+; +severity+ plus +code+ is a +Diagnostic+; +name+ plus +level+
-plus +source+ is a +Channel+; a +message+ object is a +StreamEnvelope+.
+Validate documents. The message type is detected from the document fields,
+in order: +diagnostics+ is a +Diagnostics+ payload; +severity+ or +code+ is a
+++Diagnostic+; +channel+ or +timestamp+ is a +LogEvent+; +name+, or +level+
+plus +source+, is a +Channel+; a +message+ key is a +StreamEnvelope+; +tool+
+or +input_digest+ is a +Provenance+; any policy key is a +Policy+.
 
   precono validate FILE...
 
@@ -363,6 +364,17 @@ Collect all Diagnostic messages from JSON or JSONL inputs (bare messages,
 Canonicalize a JSON document (RFC 8785, for hashing and signing):
 
   precono canonicalize FILE
+
+List the embedded schema target names, or print one embedded schema, enum,
+dictionary or manifest document:
+
+  precono schema
+  precono schema NAME
+
+Print the gem version:
+
+  precono --version
+  precono version
 
 Run +precono --help+ or +precono COMMAND --help+ for usage. Exit status: 0
 on success, 1 for validation or JSON errors, 2 for usage or file-access

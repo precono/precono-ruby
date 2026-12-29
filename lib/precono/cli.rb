@@ -49,9 +49,11 @@ module Precono
       when nil, "-h", "--help"
         @out.puts(usage)
         EXIT_OK
-      when "-v", "--version"
+      when "-v", "--version", "version"
         @out.puts(Precono::VERSION)
         EXIT_OK
+      when "schema"
+        run_schema(args)
       when "validate"
         run_validate(args)
       when "canonicalize"
@@ -75,6 +77,8 @@ module Precono
           validate      Validate Precono JSON documents against the schema
           canonicalize  Print RFC 8785 (JCS) canonical JSON of a JSON document
           collect       Collect Diagnostic messages from JSON/JSONL into one Diagnostics payload
+          schema        List schema targets or print one embedded schema document
+          version       Show the precono version
 
         Options:
           -h, --help     Show this help
@@ -82,6 +86,27 @@ module Precono
 
         Run "precono COMMAND --help" for command-specific options.
       TEXT
+    end
+
+    def run_schema(argv)
+      name = argv.shift
+      unless argv.empty?
+        @err.puts("precono schema: too many arguments")
+        return EXIT_USAGE
+      end
+      names = Schema.schema_target_names
+      if name.nil?
+        names.each { |target| @out.puts(target) }
+        return EXIT_OK
+      end
+      path = Schema.schema_target_path(name)
+      if path.nil? || !File.file?(path)
+        @err.puts("precono schema: unknown schema target #{name.inspect}")
+        @err.puts("available: #{names.join(', ')}")
+        return EXIT_USAGE
+      end
+      @out.write(File.read(path))
+      EXIT_OK
     end
 
     def run_validate(argv)
@@ -92,12 +117,14 @@ module Precono
         opts.banner = "Usage: precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE..."
         opts.separator ""
         opts.separator "Validate Precono JSON documents against the schema. The document type"
-        opts.separator "is detected from its fields:"
+        opts.separator "is detected from its fields, in order:"
         opts.separator "  diagnostics            -> Diagnostics"
-        opts.separator "  channel + timestamp    -> LogEvent"
-        opts.separator "  severity + code        -> Diagnostic"
-        opts.separator "  name + level + source  -> Channel"
-        opts.separator "  message (object)       -> StreamEnvelope"
+        opts.separator "  severity | code        -> Diagnostic"
+        opts.separator "  channel | timestamp    -> LogEvent"
+        opts.separator "  name | (level+source)  -> Channel"
+        opts.separator "  message                -> StreamEnvelope"
+        opts.separator "  tool | input_digest    -> Provenance"
+        opts.separator "  policy keys            -> Policy"
         opts.separator ""
         opts.separator "Options:"
         opts.on("--profile FILE", "Profile fragment JSON file (repeatable)") do |path|
