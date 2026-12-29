@@ -140,11 +140,11 @@ attributes preserved in +unmapped+:
       "range": { "start": { "line": 42, "column": 3 }, "end": { "line": 42, "column": 40 } },
       "pointer": "/sections/clause-5",
       "pointer_scheme": "json-pointer",
-      "metanorma:element_id": "clause-5"
+      "metanorma.element_id": "clause-5"
     }
   JSON
   location.range.start.line       #=> 42
-  location.unmapped               #=> {"metanorma:element_id" => "clause-5"}
+  location.unmapped               #=> {"metanorma.element_id" => "clause-5"}
 
 === JSON-LD keywords and canonical JSON
 
