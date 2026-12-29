@@ -31,6 +31,7 @@ Gem::Specification.new do |spec|
     HISTORY.md
     LICENSE
     README.adoc
+    precono-schema/manifest.json
     precono.gemspec
   ]
   spec.bindir = "bin"
