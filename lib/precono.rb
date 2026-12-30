@@ -69,6 +69,7 @@ module Precono
   autoload :Baseline, File.expand_path("precono/baseline", __dir__)
   autoload :Derived, File.expand_path("precono/derived", __dir__)
   autoload :Projections, File.expand_path("precono/projections", __dir__)
+  autoload :SarifImport, File.expand_path("precono/sarif_import", __dir__)
   autoload :Stream, File.expand_path("precono/stream", __dir__)
   autoload :Federation, File.expand_path("precono/federation", __dir__)
   autoload :FixApplier, File.expand_path("precono/fix_applier", __dir__)
@@ -175,6 +176,12 @@ module Precono
 
     def to_otlp(diagnostics)
       Projections.to_otlp(diagnostics)
+    end
+
+    # ---- SARIF ingestion ---------------------------------------------------
+
+    def from_sarif(sarif)
+      SarifImport.from_sarif(sarif)
     end
 
     # ---- Stream helpers ----------------------------------------------------

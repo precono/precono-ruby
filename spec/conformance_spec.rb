@@ -26,6 +26,14 @@ RSpec.describe "Precono conformance testsuite" do
     expect(manifest["schema_version"]).to eq(Precono::SCHEMA_VERSION)
   end
 
+  it "covers every manifest vector file" do
+    expect(vectors.keys).to match_array(%w[
+      valid invalid roundtrip unmapped enums profiles jsonld canonical
+      projections derived policy stream federation fixes agent migrate
+      ci_outputs sarif_import
+    ])
+  end
+
   describe "valid vectors" do
     vectors["valid"]["cases"].each do |kase|
       it "accepts #{kase['id']}" do
@@ -328,6 +336,16 @@ RSpec.describe "Precono conformance testsuite" do
                    raise ArgumentError, "unknown CI output operation: #{kase['operation']}"
                  end
         expect(actual).to eq(kase["output"])
+      end
+    end
+  end
+
+  describe "SARIF import vectors" do
+    vectors["sarif_import"]["cases"].each do |kase|
+      it "imports #{kase['id']}" do
+        original = JSON.parse(JSON.generate(kase["input"]))
+        expect(Precono.from_sarif(kase["input"])).to eq(kase["output"])
+        expect(kase["input"]).to eq(original)
       end
     end
   end
