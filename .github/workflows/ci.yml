@@ -86,8 +86,10 @@ jobs:
         with:
           ruby-version: "4.0"
           bundler-cache: true
+      - name: Install YARD
+        run: gem install yard --no-document
       - name: Build API documentation
-        run: rdoc --op doc/api lib
+        run: yardoc --output-dir doc/api lib
       - uses: actions/upload-artifact@v4
         with:
           name: precono-rdoc
