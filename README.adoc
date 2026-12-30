@@ -46,6 +46,9 @@ The name comes from Latin _praeco_ — herald.
   (+apply_fixes+), deterministic agent context (+to_agent_context+), schema
   migration (+migrate+) and CI-native outputs (+to_github_annotations+,
   +to_junit+, +to_checkstyle+, +to_codeclimate+).
+* Wave-4 SARIF ingestion (+from_sarif+): converts SARIF 2.1.0 logs into a
+  Diagnostics payload with normalized codes and sources, locations, related
+  locations, fixes, suppressions and rule-id metadata.
 * Stdlib only: uses +json+, +digest+, +time+ (and +optparse+ in the CLI);
   no runtime dependencies.
 * Newline-delimited JSON helpers (+to_jsonl+ / +from_jsonl+) for diagnostic
@@ -210,6 +213,18 @@ Each accepts a +Precono::Diagnostics+ model, a +{"diagnostics": [...]}+
 payload hash, an array of diagnostics or a single diagnostic. LSP position
 conversion uses 0-based offsets over LF-normalised document text (UTF-16
 code-unit columns) when +documents+ maps the artifact to its text.
+
+=== SARIF ingestion
+
+  Precono.from_sarif(sarif)                              # Diagnostics payload
+
+Accepts a single SARIF 2.1.0 log or an array of logs and returns a
++{"schema_version": "0.3.0", "diagnostics": [...]}+ payload. Results whose
++kind+ is +pass+ or +notApplicable+ are skipped; tool and rule identifiers
+are normalized to Precono source and code spellings; locations, related
+locations, fixes and suppressions are mapped per the testsuite SARIF 2.1.0
+ingestion contract, with +metadata.sarif_rule_id+ carrying the raw rule id
+when it differs from the normalized code.
 
 === Classification and redaction
 
