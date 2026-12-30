@@ -86,8 +86,8 @@ jobs:
         with:
           ruby-version: "4.0"
           bundler-cache: true
-      - name: Install YARD
-        run: gem install yard --no-document
+      - name: Install YARD and Asciidoctor
+        run: gem install yard asciidoctor --no-document
       - name: Build API documentation
         run: yardoc --output-dir doc/api lib
       - uses: actions/upload-artifact@v4
