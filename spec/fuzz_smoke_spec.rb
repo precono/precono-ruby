@@ -116,4 +116,29 @@ RSpec.describe "malformed-input fuzz smoke tests" do
       expect(Precono::Diagnostic.from_hash(serialized).to_h).to eq(serialized)
     end
   end
+
+  it "satisfies property invariants on random documents" do
+    rng = Random.new(SEED + 5)
+    sources = { "a.txt" => "hello 😀 world" }
+    80.times do
+      value = random_json(rng)
+      targets.each do |target|
+        expect(Precono.validate(target, value)).to be_an(Array)
+      end
+      canonical = Precono.canonical_json(value)
+      expect(Precono.canonical_json(JSON.parse(canonical))).to eq(canonical)
+      migrated = Precono.migrate(value)
+      expect(Precono.migrate(migrated)).to eq(migrated)
+      diagnostics = value.is_a?(Array) ? value : [value]
+      result = Precono.apply_fixes(sources, diagnostics, true)
+      expect(result.keys).to match_array(%w[sources applied skipped])
+      expected_edits = diagnostics.sum do |diagnostic|
+        next 0 unless diagnostic.is_a?(Hash) && diagnostic["fix"].is_a?(Hash)
+
+        edits = diagnostic["fix"]["edits"]
+        edits.is_a?(Array) ? edits.length : 0
+      end
+      expect(result["applied"] + result["skipped"]).to be <= expected_edits
+    end
+  end
 end

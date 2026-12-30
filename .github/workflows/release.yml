@@ -6,6 +6,7 @@ on:
 permissions:
   contents: write
   id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -31,3 +32,7 @@ jobs:
           else
             gh release create "$tag" pkg/*.gem --title "$tag" --generate-notes
           fi
+      - name: Attest build provenance for the gem
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: pkg/*.gem
