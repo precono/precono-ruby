@@ -70,6 +70,11 @@ module Precono
   autoload :Derived, File.expand_path("precono/derived", __dir__)
   autoload :Projections, File.expand_path("precono/projections", __dir__)
   autoload :Stream, File.expand_path("precono/stream", __dir__)
+  autoload :Federation, File.expand_path("precono/federation", __dir__)
+  autoload :FixApplier, File.expand_path("precono/fix_applier", __dir__)
+  autoload :AgentContext, File.expand_path("precono/agent_context", __dir__)
+  autoload :Migration, File.expand_path("precono/migration", __dir__)
+  autoload :CIOutputs, File.expand_path("precono/ci_outputs", __dir__)
   autoload :Classification, File.expand_path("precono/classification", __dir__)
   autoload :Redaction, File.expand_path("precono/redaction", __dir__)
   autoload :Jsonl, File.expand_path("precono/jsonl", __dir__)
@@ -189,6 +194,52 @@ module Precono
 
     def correlation_id_from_env(env)
       Stream.correlation_id_from_env(env)
+    end
+
+    # ---- Federation helpers ------------------------------------------------
+
+    def negotiate_schema(offered, supported)
+      Federation.negotiate_schema(offered, supported)
+    end
+
+    def profile_trust(profile, trusted_keys, revoked_keyids)
+      Federation.profile_trust(profile, trusted_keys, revoked_keyids)
+    end
+
+    # ---- Fix applier -------------------------------------------------------
+
+    def apply_fixes(sources, diagnostics, unsafe = false)
+      FixApplier.apply_fixes(sources, diagnostics, unsafe)
+    end
+
+    # ---- Agent context -----------------------------------------------------
+
+    def to_agent_context(diagnostics, budget = nil)
+      AgentContext.to_agent_context(diagnostics, budget)
+    end
+
+    # ---- Schema migration --------------------------------------------------
+
+    def migrate(document)
+      Migration.migrate(document)
+    end
+
+    # ---- CI-native outputs -------------------------------------------------
+
+    def to_github_annotations(diagnostics)
+      CIOutputs.to_github_annotations(diagnostics)
+    end
+
+    def to_junit(diagnostics)
+      CIOutputs.to_junit(diagnostics)
+    end
+
+    def to_checkstyle(diagnostics)
+      CIOutputs.to_checkstyle(diagnostics)
+    end
+
+    def to_codeclimate(diagnostics)
+      CIOutputs.to_codeclimate(diagnostics)
     end
 
     # ---- Data classification and redaction ---------------------------------

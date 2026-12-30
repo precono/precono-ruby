@@ -9,6 +9,8 @@ module Precono
   #   precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE...
   #   precono canonicalize FILE
   #   precono collect --merge [--profile FILE]... [--registry FILE]... [--strict] [--output FILE] FILE...
+  #   precono fix [--unsafe] [--in-place] DIAGNOSTICS_FILE ARTIFACT_FILE...
+  #   precono migrate FILE
   class CLI
     EXIT_OK = 0
     EXIT_INVALID = 1
@@ -26,6 +28,10 @@ module Precono
         super("#{path}: invalid JSON: #{message}")
       end
     end
+
+    # Raised when a parsed JSON document has the wrong shape for a command
+    # (exit 1).
+    class InvalidDocumentError < StandardError; end
 
     def self.run(argv, out: $stdout, err: $stderr)
       new(out: out, err: err).run(argv)
@@ -60,6 +66,10 @@ module Precono
         run_canonicalize(args)
       when "collect"
         run_collect(args)
+      when "fix"
+        run_fix(args)
+      when "migrate"
+        run_migrate(args)
       else
         @err.puts("precono: unknown command: #{command}")
         @err.puts(usage)
@@ -77,6 +87,8 @@ module Precono
           validate      Validate Precono JSON documents against the schema
           canonicalize  Print RFC 8785 (JCS) canonical JSON of a JSON document
           collect       Collect Diagnostic messages from JSON/JSONL into one Diagnostics payload
+          fix           Apply machine-applicable diagnostic fixes to artifact files
+          migrate       Migrate a 0.1/0.2 Precono document to the 0.3.0 shape
           schema        List schema targets or print one embedded schema document
           version       Show the precono version
 
@@ -330,6 +342,129 @@ module Precono
       @err.puts("precono collect: #{e.message}")
       @err.puts(parser)
       EXIT_USAGE
+    end
+
+    def run_fix(argv)
+      unsafe = false
+      in_place = false
+      parser = OptionParser.new do |opts|
+        opts.banner = "Usage: precono fix [--unsafe] [--in-place] DIAGNOSTICS_FILE ARTIFACT_FILE..."
+        opts.separator ""
+        opts.separator "Apply machine-applicable fixes from DIAGNOSTICS_FILE to ARTIFACT_FILEs."
+        opts.separator "DIAGNOSTICS_FILE is a Diagnostics payload or a JSON array of diagnostics."
+        opts.separator "Prints canonical JSON of the {sources, applied, skipped} result."
+        opts.separator ""
+        opts.separator "Options:"
+        opts.on("--unsafe", 'Also apply fixes whose applicability is "unsafe"') do
+          unsafe = true
+        end
+        opts.on("--in-place", "Rewrite changed artifact files in place") do
+          in_place = true
+        end
+        opts.on("-h", "--help", "Show this help") do
+          @out.puts(opts)
+          return EXIT_OK
+        end
+      end
+      parser.parse!(argv)
+
+      if argv.length < 2
+        @err.puts(parser)
+        return EXIT_USAGE
+      end
+
+      diagnostics_path = argv.first
+      artifact_paths = argv[1..]
+      diagnostics = fix_diagnostics(parse_file(diagnostics_path))
+
+      sources = {}
+      artifact_paths.each do |path|
+        begin
+          sources[path] = File.binread(path).force_encoding(Encoding::UTF_8)
+        rescue SystemCallError, IOError => e
+          raise UsageError, "cannot read #{path}: #{e.message}"
+        end
+      end
+
+      result = Precono.apply_fixes(sources, diagnostics, unsafe)
+
+      if in_place
+        result["sources"].each do |path, text|
+          next unless text != sources[path]
+
+          begin
+            File.binwrite(path, text)
+          rescue SystemCallError, IOError => e
+            raise UsageError, "cannot write #{path}: #{e.message}"
+          end
+        end
+      end
+
+      @out.puts(Precono.canonical_json(result))
+      EXIT_OK
+    rescue InvalidJsonError => e
+      @err.puts(e.message)
+      EXIT_INVALID
+    rescue InvalidDocumentError => e
+      @err.puts("precono fix: #{e.message}")
+      EXIT_INVALID
+    rescue UsageError => e
+      @err.puts("precono fix: #{e.message}")
+      EXIT_USAGE
+    rescue OptionParser::ParseError => e
+      @err.puts("precono fix: #{e.message}")
+      @err.puts(parser)
+      EXIT_USAGE
+    end
+
+    def run_migrate(argv)
+      parser = OptionParser.new do |opts|
+        opts.banner = "Usage: precono migrate FILE"
+        opts.separator ""
+        opts.separator "Migrate a 0.1/0.2 Precono document to the 0.3.0 shape and print"
+        opts.separator "its RFC 8785 (JCS) canonical JSON."
+        opts.on("-h", "--help", "Show this help") do
+          @out.puts(opts)
+          return EXIT_OK
+        end
+      end
+      parser.parse!(argv)
+
+      if argv.length != 1
+        @err.puts(parser)
+        return EXIT_USAGE
+      end
+
+      document = parse_file(argv.first)
+      @out.puts(Precono.canonical_json(Precono.migrate(document)))
+      EXIT_OK
+    rescue InvalidJsonError => e
+      @err.puts(e.message)
+      EXIT_INVALID
+    rescue UsageError => e
+      @err.puts("precono migrate: #{e.message}")
+      EXIT_USAGE
+    rescue OptionParser::ParseError => e
+      @err.puts("precono migrate: #{e.message}")
+      @err.puts(parser)
+      EXIT_USAGE
+    end
+
+    # Extract the diagnostic list from a Diagnostics payload or a JSON array.
+    def fix_diagnostics(document)
+      case document
+      when Array
+        document
+      when Hash
+        items = document["diagnostics"]
+        return items if items.is_a?(Array)
+
+        raise InvalidDocumentError,
+              "expected a Diagnostics payload or a JSON array of diagnostics"
+      else
+        raise InvalidDocumentError,
+              "expected a Diagnostics payload or a JSON array of diagnostics"
+      end
     end
 
     # Read and parse one JSON file.

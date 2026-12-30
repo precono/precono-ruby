@@ -511,6 +511,198 @@ RSpec.describe Precono::CLI do
     end
   end
 
+  describe "precono fix" do
+    def fix_edit(artifact, start_offset, end_offset, replacement)
+      {
+        "location" => {
+          "artifact" => artifact,
+          "range" => {
+            "start" => { "offset" => start_offset },
+            "end" => { "offset" => end_offset }
+          }
+        },
+        "replacement" => replacement
+      }
+    end
+
+    def fix_diagnostic(artifact, start_offset, end_offset, replacement,
+                       applicability: "safe", code: "ACME_FIX")
+      diagnostic.merge(
+        "code" => code,
+        "fix" => {
+          "applicability" => applicability,
+          "edits" => [fix_edit(artifact, start_offset, end_offset, replacement)]
+        }
+      )
+    end
+
+    it "applies safe fixes and prints canonical JSON" do
+      artifact_path = write_raw("a.txt", "hello world")
+      diagnostics_path = write_json("diagnostics.json",
+                                    [fix_diagnostic(artifact_path, 0, 5, "goodbye")])
+
+      code, stdout, stderr = run_cli("fix", diagnostics_path, artifact_path)
+      expect(code).to eq(0)
+      expect(stderr).to eq("")
+      expect(stdout).to eq(
+        Precono.canonical_json(
+          { "sources" => { artifact_path => "goodbye world" },
+            "applied" => 1, "skipped" => 0 }
+        ) + "\n"
+      )
+      expect(File.read(artifact_path)).to eq("hello world")
+    end
+
+    it "accepts a Diagnostics payload and applies unsafe fixes only with --unsafe --in-place" do
+      artifact_path = write_raw("a.txt", "hello world")
+      payload = { "diagnostics" => [fix_diagnostic(artifact_path, 0, 5, "X", applicability: "unsafe")] }
+      diagnostics_path = write_json("diagnostics.json", payload)
+
+      code, stdout, = run_cli("fix", diagnostics_path, artifact_path)
+      expect(code).to eq(0)
+      result = JSON.parse(stdout)
+      expect(result["applied"]).to eq(0)
+      expect(result["skipped"]).to eq(1)
+      expect(File.read(artifact_path)).to eq("hello world")
+
+      out.truncate(0)
+      out.rewind
+      err.truncate(0)
+      err.rewind
+      code, stdout, stderr = run_cli("fix", "--unsafe", "--in-place", diagnostics_path, artifact_path)
+      expect(code).to eq(0)
+      expect(stderr).to eq("")
+      expect(JSON.parse(stdout)["applied"]).to eq(1)
+      expect(File.binread(artifact_path).force_encoding(Encoding::UTF_8)).to eq("X world")
+    end
+
+    it "keys sources by the artifact path as given on the command line" do
+      write_raw("a.txt", "hello world")
+      diagnostics_path = write_json("diagnostics.json",
+                                    [fix_diagnostic("a.txt", 0, 5, "X")])
+
+      code, stdout, = Dir.chdir(@dir) { run_cli("fix", File.basename(diagnostics_path), "a.txt") }
+      expect(code).to eq(0)
+      expect(JSON.parse(stdout)["sources"]).to have_key("a.txt")
+      expect(Dir.chdir(@dir) { File.read("a.txt") }).to eq("hello world")
+    end
+
+    it "rewrites changed files in place with --in-place" do
+      changed = write_raw("changed.txt", "hello world")
+      unchanged = write_raw("unchanged.txt", "untouched")
+      diagnostics_path = write_json("diagnostics.json",
+                                    [fix_diagnostic(changed, 0, 5, "X")])
+
+      code, stdout, = run_cli("fix", "--in-place", diagnostics_path, changed, unchanged)
+      expect(code).to eq(0)
+      expect(JSON.parse(stdout)["sources"]).to eq(
+        changed => "X world", unchanged => "untouched"
+      )
+      expect(File.binread(changed).force_encoding(Encoding::UTF_8)).to eq("X world")
+      expect(File.binread(unchanged).force_encoding(Encoding::UTF_8)).to eq("untouched")
+    end
+
+    it "exits 1 for invalid JSON and wrong-shaped diagnostics documents" do
+      artifact_path = write_raw("a.txt", "hello world")
+      bad_json = write_raw("bad.json", "{not json")
+      wrong_shape = write_json("wrong.json", { "hello" => "world" })
+
+      code, stdout, stderr = run_cli("fix", bad_json, artifact_path)
+      expect(code).to eq(1)
+      expect(stdout).to eq("")
+      expect(stderr).to include("invalid JSON")
+
+      code, stdout, stderr = run_cli("fix", wrong_shape, artifact_path)
+      expect(code).to eq(1)
+      expect(stdout).to eq("")
+      expect(stderr).to include("expected a Diagnostics payload or a JSON array of diagnostics")
+    end
+
+    it "exits 2 for usage and IO errors" do
+      artifact_path = write_raw("a.txt", "hello world")
+      diagnostics_path = write_json("diagnostics.json", [])
+
+      code, _stdout, stderr = run_cli("fix", diagnostics_path)
+      expect(code).to eq(2)
+      expect(stderr).to include("Usage: precono fix")
+
+      code, _stdout, stderr = run_cli("fix", File.join(@dir, "missing.json"), artifact_path)
+      expect(code).to eq(2)
+      expect(stderr).to include("cannot read")
+
+      code, _stdout, stderr = run_cli("fix", diagnostics_path, File.join(@dir, "missing.txt"))
+      expect(code).to eq(2)
+      expect(stderr).to include("cannot read")
+    end
+
+    it "documents the command in help" do
+      code, stdout, = run_cli("--help")
+      expect(code).to eq(0)
+      expect(stdout).to include("fix", "migrate")
+
+      code, stdout, = run_cli("fix", "--help")
+      expect(code).to eq(0)
+      expect(stdout).to include("Usage: precono fix", "--unsafe", "--in-place")
+    end
+  end
+
+  describe "precono migrate" do
+    it "prints the canonical JSON of the migrated document" do
+      input = {
+        "schema_version" => "0.1.0",
+        "code" => "ACME_PARSE_ERROR",
+        "severity" => "error",
+        "message" => "Bad token",
+        "source" => "acme",
+        "location" => { "document" => "sources/a.adoc", "line" => 4, "column" => 2 }
+      }
+      expected = {
+        "schema_version" => "0.3.0",
+        "code" => "ACME_PARSE_ERROR",
+        "severity" => "error",
+        "message" => "Bad token",
+        "source" => "acme",
+        "location" => {
+          "artifact" => "sources/a.adoc",
+          "range" => {
+            "start" => { "line" => 4, "column" => 2 },
+            "end" => { "line" => 4, "column" => 2 }
+          }
+        }
+      }
+      path = write_json("old.json", input)
+
+      code, stdout, stderr = run_cli("migrate", path)
+      expect(code).to eq(0)
+      expect(stderr).to eq("")
+      expect(stdout).to eq("#{Precono.canonical_json(expected)}\n")
+    end
+
+    it "exits 1 on invalid JSON" do
+      path = write_raw("bad.json", "{not json")
+      code, stdout, stderr = run_cli("migrate", path)
+      expect(code).to eq(1)
+      expect(stdout).to eq("")
+      expect(stderr).to include("invalid JSON")
+    end
+
+    it "exits 2 for usage and IO errors" do
+      code, _stdout, stderr = run_cli("migrate")
+      expect(code).to eq(2)
+      expect(stderr).to include("Usage: precono migrate")
+
+      code, _stdout, stderr = run_cli("migrate", File.join(@dir, "missing.json"))
+      expect(code).to eq(2)
+      expect(stderr).to include("cannot read")
+    end
+
+    it "documents the command in help" do
+      code, stdout, = run_cli("migrate", "--help")
+      expect(code).to eq(0)
+      expect(stdout).to include("Usage: precono migrate")
+    end
+  end
+
   it "runs the bin/precono executable" do
     path = write_json("doc.json", { "b" => 1, "a" => 2 })
     bin = File.expand_path("../bin/precono", __dir__)

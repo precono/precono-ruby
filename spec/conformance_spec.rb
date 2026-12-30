@@ -272,4 +272,63 @@ RSpec.describe "Precono conformance testsuite" do
       end
     end
   end
+
+  describe "federation vectors" do
+    vectors["federation"]["cases"].each do |kase|
+      it "handles #{kase['id']}" do
+        actual = case kase["operation"]
+                 when "negotiate_schema"
+                   Precono.negotiate_schema(kase["offered"], kase["supported"])
+                 when "profile_trust"
+                   Precono.profile_trust(kase["profile"], kase["trusted_keys"], kase["revoked_keyids"])
+                 else
+                   raise ArgumentError, "unknown federation operation: #{kase['operation']}"
+                 end
+        expect(actual).to eq(kase["output"])
+      end
+    end
+  end
+
+  describe "fix applier vectors" do
+    vectors["fixes"]["cases"].each do |kase|
+      it "applies #{kase['id']}" do
+        result = Precono.apply_fixes(kase["sources"], kase["diagnostics"], kase["unsafe"] == true)
+        expect(result).to eq(kase["output"])
+      end
+    end
+  end
+
+  describe "agent context vectors" do
+    vectors["agent"]["cases"].each do |kase|
+      it "renders #{kase['id']}" do
+        expect(Precono.to_agent_context(kase["diagnostics"], kase["budget"])).to eq(kase["output"])
+      end
+    end
+  end
+
+  describe "migration vectors" do
+    vectors["migrate"]["cases"].each do |kase|
+      it "migrates #{kase['id']}" do
+        original = JSON.parse(JSON.generate(kase["input"]))
+        expect(Precono.migrate(kase["input"])).to eq(kase["output"])
+        expect(kase["input"]).to eq(original)
+      end
+    end
+  end
+
+  describe "CI output vectors" do
+    vectors["ci_outputs"]["cases"].each do |kase|
+      it "renders #{kase['id']}" do
+        actual = case kase["operation"]
+                 when "github_annotations" then Precono.to_github_annotations(kase["diagnostics"])
+                 when "junit" then Precono.to_junit(kase["diagnostics"])
+                 when "checkstyle" then Precono.to_checkstyle(kase["diagnostics"])
+                 when "codeclimate" then Precono.to_codeclimate(kase["diagnostics"])
+                 else
+                   raise ArgumentError, "unknown CI output operation: #{kase['operation']}"
+                 end
+        expect(actual).to eq(kase["output"])
+      end
+    end
+  end
 end

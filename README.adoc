@@ -41,11 +41,16 @@ The name comes from Latin _praeco_ — herald.
   projections (+to_sarif+, +to_lsp+, +to_lsp_code_actions+, +to_otlp+),
   classification redaction and stream helpers (+encode_stream+,
   +decode_stream+, +sink_from_env+, +correlation_id_from_env+).
+* Wave-3 contract helpers: schema-version negotiation (+negotiate_schema+),
+  signed-profile trust (+profile_trust+), machine-applicable fix applier
+  (+apply_fixes+), deterministic agent context (+to_agent_context+), schema
+  migration (+migrate+) and CI-native outputs (+to_github_annotations+,
+  +to_junit+, +to_checkstyle+, +to_codeclimate+).
 * Stdlib only: uses +json+, +digest+, +time+ (and +optparse+ in the CLI);
   no runtime dependencies.
 * Newline-delimited JSON helpers (+to_jsonl+ / +from_jsonl+) for diagnostic
   and log-event streams, and a +precono+ command-line tool (+validate+,
-  +canonicalize+, +collect+).
+  +canonicalize+, +collect+, +fix+, +migrate+).
 
 == Installation
 
@@ -239,6 +244,64 @@ declared extension classifications (and channel classifications for
 ignores blank lines, validates each line and returns parsed +StreamEnvelope+
 models.
 
+=== Federation helpers
+
+  Precono.negotiate_schema(["0.2.0", "0.3.0"], ["0.3.0", "0.4.0"]) #=> "0.3"
+  Precono.profile_trust(profile, trusted_keys, revoked_keyids)      #=> "trusted"
+
++negotiate_schema+ ignores malformed version strings and returns the highest
++<major>.<minor>+ common to both arrays (compared numerically), or +nil+ when
+no version overlaps. +profile_trust+ returns +unsigned+, +revoked+,
++unknown_key+, +digest_mismatch+ or +trusted+, in that order of precedence; the
+pinned digest from +trusted_keys+ is compared case-insensitively against
++profile_digest(profile)+.
+
+=== Fix applier
+
+  result = Precono.apply_fixes(sources, diagnostics, unsafe = false)
+  #=> {"sources" => { ... }, "applied" => 1, "skipped" => 0}
+
++sources+ maps artifact strings to their text; +diagnostics+ may be hashes or
++Precono::Diagnostic+ models. Edits are applied in diagnostic order when
+applicability is +safe+ (or +unsafe+ with the +unsafe+ flag; +manual+ is never
+applied), the artifact is known, and the range carries integer offsets within
+the text (Unicode scalar values; line/column-only ranges are skipped). An
+absent or empty +replacement+ deletes the range; overlapping edits are skipped.
+Every input artifact is returned in +sources+.
+
+=== Agent context
+
+  Precono.to_agent_context(diagnostics, budget = nil)
+
+Renders deterministic text for agent contexts: a
++precono diagnostics: <shown> of <total>+ header, then one block per diagnostic
+with its location and fix lines. When +budget+ is given, the shown count is the
+largest prefix whose rendered text fits +budget+ tokens
+(+ceil(Unicode scalar values / 4)+).
+
+=== Schema migration
+
+  Precono.migrate(document)
+
+Returns a deep-copied migrated document: legacy +0.1.x+/+0.2.x+ schema
+versions become +"0.3.0"+ and legacy Location fields are rewritten to the
++0.3.0 shape (+document+ to +artifact+, +element_id+ to +pointer+ with
++pointer_scheme: "element-id"+, +span+ or +line+/+column+ to +range+).
+Non-location objects such as +metadata+ maps keep their keys unchanged.
+
+=== CI-native outputs
+
+  Precono.to_github_annotations(diagnostics)  # GitHub Actions annotations
+  Precono.to_junit(diagnostics)               # JUnit XML
+  Precono.to_checkstyle(diagnostics)          # Checkstyle XML
+  Precono.to_codeclimate(diagnostics)         # Code Climate JSON
+
+These accept the same diagnostic inputs as the export projections, iterate
+diagnostics in input order and emit LF line endings. XML attributes escape
+ampersand, less-than, greater-than, double quote and apostrophe; GitHub
+annotations escape +%+, CR, LF and, in property values, +:+ and +,+; Code
+Climate issues carry the diagnostic +content_key+ as their fingerprint.
+
 === Profiles and registry
 
 A library declares a profile fragment (its +source+, code prefixes, code
@@ -323,8 +386,8 @@ serialization and never land in +unmapped+.
 
 === Command-line interface
 
-The gem ships a +precono+ executable for validating, collecting and
-canonicalizing Precono JSON documents.
+The gem ships a +precono+ executable for validating, collecting,
+canonicalizing, fixing and migrating Precono JSON documents.
 
 Validate documents. The message type is detected from the document fields,
 in order: +diagnostics+ is a +Diagnostics+ payload; +severity+ or +code+ is a
@@ -365,6 +428,21 @@ Canonicalize a JSON document (RFC 8785, for hashing and signing):
 
   precono canonicalize FILE
 
+Apply machine-applicable fixes from diagnostics to artifact files:
+
+  precono fix [--unsafe] [--in-place] DIAGNOSTICS_FILE ARTIFACT_FILE...
+
++DIAGNOSTICS_FILE+ is a +Diagnostics+ payload or a JSON array of diagnostics.
+Each +ARTIFACT_FILE+ is read as UTF-8 and keyed by its path as given on the
+command line. The command prints the canonical JSON of
++{"sources", "applied", "skipped"}+; +--unsafe+ also applies +unsafe+ fixes, and
++--in-place+ rewrites changed artifact files.
+
+Migrate a 0.1/0.2 Precono document to the 0.3.0 shape and print canonical
+JSON:
+
+  precono migrate FILE
+
 List the embedded schema target names, or print one embedded schema, enum,
 dictionary or manifest document:
 
@@ -377,8 +455,8 @@ Print the gem version:
   precono version
 
 Run +precono --help+ or +precono COMMAND --help+ for usage. Exit status: 0
-on success, 1 for validation or JSON errors, 2 for usage or file-access
-errors.
+on success, 1 for validation, JSON or document parse errors, 2 for usage or
+file-access errors.
 
 === Ractor safety
 
