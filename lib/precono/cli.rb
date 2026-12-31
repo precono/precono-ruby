@@ -111,13 +111,13 @@ module Precono
         names.each { |target| @out.puts(target) }
         return EXIT_OK
       end
-      path = Schema.schema_target_path(name)
-      if path.nil? || !File.file?(path)
+      source = Schema.schema_target_source(name)
+      if source.nil?
         @err.puts("precono schema: unknown schema target #{name.inspect}")
         @err.puts("available: #{names.join(', ')}")
         return EXIT_USAGE
       end
-      @out.write(File.read(path))
+      @out.write(source)
       EXIT_OK
     end
 
