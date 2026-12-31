@@ -514,7 +514,8 @@ Release workflow (+.github/workflows/release.yml+) runs
 +rubygems/release-gem@v1+ (Trusted Publishing over OIDC, no API key secret),
 which builds +pkg/precono-<version>.gem+, pushes the release tag, and
 publishes the gem to RubyGems; the same gem is then attached to the GitHub
-release.
+release together with a deterministic CycloneDX 1.5 +sbom.json+ and
++SHA256SUMS+, with build-provenance attestations covering all release assets.
 
 == License
 
