@@ -30,9 +30,12 @@ jobs:
           ruby scripts/generate-sbom.rb lib/precono/version.rb release-assets/sbom.json
           (cd release-assets && sha256sum -- *.gem sbom.json > SHA256SUMS)
       - name: Attest release assets
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: release-assets/*
+      - name: Stage provenance attestation bundle
+        run: cp "${{ steps.attest.outputs.bundle-path }}" release-assets/provenance.sigstore.json
       - name: Attach release assets to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
