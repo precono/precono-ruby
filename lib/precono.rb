@@ -46,6 +46,7 @@ module Precono
   SCHEMA_VERSION = "0.3.0"
 
   autoload :DeepFreeze, File.expand_path("precono/deep_freeze", __dir__)
+  autoload :SchemaData, File.expand_path("precono/schema_data", __dir__)
   autoload :Schema, File.expand_path("precono/schema", __dir__)
   autoload :Violation, File.expand_path("precono/violation", __dir__)
   autoload :ValidationError, File.expand_path("precono/validation_error", __dir__)

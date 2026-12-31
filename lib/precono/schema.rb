@@ -1,21 +1,25 @@
 # frozen_string_literal: true
 
 module Precono
-  # Loads the JSON Schema files shipped in the gem's schema/ directory and
-  # exposes them (deeply frozen) to the validator. Everything is loaded once at
-  # require time into frozen constants so the same objects can be shared across
-  # Ractors.
+  # Exposes the JSON Schema documents embedded in SchemaData (deeply frozen)
+  # to the validator. The embedded sources are generated from the
+  # precono-schema submodule and parsed once at require time into frozen
+  # constants so the same objects can be shared across Ractors without any
+  # filesystem read at require time.
   class Schema
     ROOT = File.expand_path("../..", __dir__).freeze
     SCHEMA_ROOT = File.join(ROOT, "precono-schema").freeze
     SCHEMA_DIR = File.join(SCHEMA_ROOT, "schema").freeze
 
     def self.load_schema(filename)
-      DeepFreeze.call(JSON.parse(File.read(File.join(SCHEMA_DIR, filename))))
+      source = SchemaData::SOURCES.fetch(filename) do
+        raise ArgumentError, "unknown embedded Precono schema: #{filename.inspect}"
+      end
+      DeepFreeze.call(JSON.parse(source))
     end
 
     def self.load_enums
-      DeepFreeze.call(JSON.parse(File.read(File.join(SCHEMA_DIR, "enums.json"))))
+      load_schema("enums.json")
     end
 
     DIAGNOSTIC = load_schema("diagnostic.schema.json")
@@ -28,7 +32,7 @@ module Precono
     STREAM_ENVELOPE = load_schema("stream_envelope.schema.json")
     POLICY = load_schema("policy.schema.json")
     ENUMS_DOC = load_enums
-    MANIFEST = DeepFreeze.call(JSON.parse(File.read(File.join(SCHEMA_ROOT, "manifest.json"))))
+    MANIFEST = load_schema("manifest.json")
     EXTRA_TARGETS = %w[enums dictionary_data manifest].freeze
 
     BY_FILE = {
@@ -73,7 +77,26 @@ module Precono
       MANIFEST.fetch("schemas").keys + EXTRA_TARGETS
     end
 
-    # Filesystem path of an embedded schema target, or nil when unknown.
+    # Embedded JSON source of a schema target, or nil when unknown.
+    def self.schema_target_source(name)
+      filename =
+        case name
+        when "manifest"
+          "manifest.json"
+        when "enums"
+          "enums.json"
+        when "dictionary_data"
+          "dictionary.json"
+        else
+          relative = MANIFEST.fetch("schemas")[name]
+          relative && File.basename(relative)
+        end
+      filename && SchemaData::SOURCES[filename]
+    end
+
+    # Filesystem path of a schema target, or nil when unknown. The embedded
+    # sources are authoritative; this reference path remains available for
+    # tooling that wants the source files from the submodule.
     def self.schema_target_path(name)
       case name
       when "manifest"
