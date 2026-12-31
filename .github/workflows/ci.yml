@@ -70,7 +70,7 @@ jobs:
             abort "unexpected validation errors" unless Precono.validate("diagnostic", diagnostic.to_h).empty?
             puts "installed precono #{Precono::VERSION}: #{diagnostic.to_json}"
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: precono-gem
           path: precono-*.gem
@@ -90,7 +90,7 @@ jobs:
         run: gem install yard asciidoctor --no-document
       - name: Build API documentation
         run: yardoc --output-dir doc/api lib
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: precono-rdoc
           path: doc/api

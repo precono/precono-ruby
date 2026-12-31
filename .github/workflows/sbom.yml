@@ -33,7 +33,7 @@ jobs:
           ruby-version: "4.0"
       - name: Generate CycloneDX SBOM
         run: ruby tools/scripts/generate-sbom.rb release/lib/precono/version.rb sbom.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom
           path: sbom.json
