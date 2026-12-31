@@ -22,10 +22,10 @@ jobs:
           - os: windows-latest
             ruby: '4.0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
@@ -37,10 +37,10 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           ruby-version: "4.0"
           bundler-cache: true
@@ -70,7 +70,7 @@ jobs:
             abort "unexpected validation errors" unless Precono.validate("diagnostic", diagnostic.to_h).empty?
             puts "installed precono #{Precono::VERSION}: #{diagnostic.to_json}"
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: precono-gem
           path: precono-*.gem
@@ -79,10 +79,10 @@ jobs:
   docs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           ruby-version: "4.0"
           bundler-cache: true
@@ -90,7 +90,7 @@ jobs:
         run: gem install yard asciidoctor --no-document
       - name: Build API documentation
         run: yardoc --output-dir doc/api lib
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: precono-rdoc
           path: doc/api
