@@ -27,7 +27,12 @@ Gem::Specification.new do |spec|
     "rubygems_mfa_required" => "true"
   }
 
-  spec.files = Dir.glob("{bin,lib,sig,precono-schema/schema}/**/*").select { |path| File.file?(path) } + %w[
+  spec.files = Dir.glob("{bin,ext,lib,sig,precono-schema/schema}/**/*").select { |path| File.file?(path) }.reject do |path|
+    path.start_with?("ext/precono_native/target/") ||
+      path.match?(/\.(?:bundle|so|dll|dylib)\z/)
+  end + %w[
+    Cargo.lock
+    Cargo.toml
     HISTORY.md
     LICENSE
     README.adoc
@@ -37,11 +42,14 @@ Gem::Specification.new do |spec|
   spec.bindir = "bin"
   spec.executables = ["precono"]
   spec.require_paths = ["lib"]
+  spec.extensions = ["ext/precono_native/extconf.rb"]
 
   spec.required_ruby_version = ">= 3.1.0"
 
   spec.add_development_dependency "rake", ">= 13.0"
   spec.add_development_dependency "rspec", ">= 3.12"
   spec.add_development_dependency "rbs", ">= 3.0"
+  spec.add_dependency "rb_sys", ">= 0.9"
+  spec.add_development_dependency "rake-compiler", ">= 1.2"
   spec.add_development_dependency "rubocop", ">= 1.0"
 end

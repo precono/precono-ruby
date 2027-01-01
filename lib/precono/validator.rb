@@ -15,8 +15,32 @@ module Precono
       hash.each_with_object({}) { |(key, value), out| out[key.to_s] = value }
     end
 
+    def self.json_payload(value)
+      JSON.generate(value)
+    rescue JSON::JSONError, TypeError, ArgumentError
+      nil
+    end
+
+    def self.native_violations(raw)
+      JSON.parse(raw).map do |item|
+        Violation.new(
+          pointer: item["pointer"],
+          keyword: item["keyword"],
+          message: item["message"]
+        )
+      end
+    end
+
     # Validate a JSON-shaped hash against the schema for +target+.
     def validate(target, input)
+      if Precono::Native::LOADED
+        payload = self.class.json_payload(input)
+        if payload
+          return self.class.native_violations(
+            Precono::Native.validate(target.to_s, payload)
+          )
+        end
+      end
       document = Schema.document_for(target)
       errors = validate_schema(document, input, "", document)
       if target.to_s == "stream_envelope"
@@ -27,6 +51,14 @@ module Precono
 
     # Validate a profile fragment: metaschema plus namespace ownership lint.
     def validate_profile(profile)
+      if Precono::Native::LOADED
+        payload = self.class.json_payload(profile)
+        if payload
+          return self.class.native_violations(
+            Precono::Native.validate_profile(payload)
+          )
+        end
+      end
       return [Violation.new(pointer: "", keyword: "type")] unless profile.is_a?(Hash)
 
       validate("profile", profile) + profile_lint(profile)
@@ -34,6 +66,17 @@ module Precono
 
     # Validate a message against a list of registered profile fragments.
     def validate_with_registry(target, input, profiles, strict: false)
+      if Precono::Native::LOADED
+        input_payload = self.class.json_payload(input)
+        profiles_payload = self.class.json_payload(Array(profiles))
+        if input_payload && profiles_payload
+          return self.class.native_violations(
+            Precono::Native.validate_with_registry(
+              target.to_s, input_payload, profiles_payload, strict ? true : false
+            )
+          )
+        end
+      end
       errors = validate(target, input)
       errors + registry_errors(target, input, profiles, strict)
     end

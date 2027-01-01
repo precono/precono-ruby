@@ -1,0 +1,3 @@
+[workspace]
+members = ["ext/precono_native"]
+resolver = "2"

@@ -3,10 +3,11 @@
 Precono is the shared core data model for harmonized diagnostics and logging
 channels in multi-library toolchains.
 
-This gem is the Ruby runtime: stdlib-only value objects for
+This gem is the Ruby runtime: frozen value objects for
 +Precono::Diagnostic+, +Precono::Location+, +Precono::Channel+,
 +Precono::LogEvent+, +Precono::Diagnostics+ and +Precono::StreamEnvelope+,
-validated against the schema-driven JSON Schema contract (schema 0.3.0).
+validated against the schema-driven JSON Schema contract (schema 0.3.0) by a
++Magnus+ native extension compiled from the Rust +precono-rs+ core.
 
 The name comes from Latin _praeco_ — herald.
 
@@ -49,8 +50,11 @@ The name comes from Latin _praeco_ — herald.
 * Wave-4 SARIF ingestion (+from_sarif+): converts SARIF 2.1.0 logs into a
   Diagnostics payload with normalized codes and sources, locations, related
   locations, fixes, suppressions and rule-id metadata.
-* Stdlib only: uses +json+, +digest+, +time+ (and +optparse+ in the CLI);
-  no runtime dependencies.
+* Rust core via Magnus: validation and RFC 8785 canonical JSON are executed
+  by the native extension built from +precono-rs+, so Ruby shares one engine
+  with the Python, TypeScript and Go runtimes. Ruby-side value objects stay
+  stdlib-only (+json+, +digest+, +time+, +optparse+); the only gem dependency
+  is +rb_sys+, used to compile the native extension at install time.
 * Newline-delimited JSON helpers (+to_jsonl+ / +from_jsonl+) for diagnostic
   and log-event streams, and a +precono+ command-line tool (+validate+,
   +canonicalize+, +collect+, +fix+, +migrate+).
@@ -487,8 +491,9 @@ mounted as the +precono-schema/+ submodule and shipped inside the gem for
 runtime validation. Cross-runtime test vectors live in
 https://github.com/precono/precono-testsuite (+testsuite/+ submodule).
 
-Run the specs:
+Build the native extension and run the specs:
 
+  bundle exec rake compile
   bundle exec rspec
 
 The gem ships RBS type signatures in +sig/precono.rbs+. Validate them with:
@@ -501,13 +506,15 @@ Build the gem:
 
 == Packaging and distribution
 
-The gem is pure Ruby: stdlib only (+json+, +digest+, +time+, and +optparse+ in
-the CLI), no native
-extensions, no runtime dependencies, and +spec.platform+ is
-+Gem::Platform::RUBY+. There are therefore no platform-specific gem variants
-to build or publish: +gem build precono.gemspec+ produces one
-platform-independent +precono-<version>.gem+ that installs on every Ruby
-platform.
+The gem ships a Magnus native extension (+ext/precono_native+, built with
++rb_sys+/+rake-compiler+) linked against the Rust Precono core. It declares
+one install-time dependency (+rb_sys+, for the native extension build) and
++spec.platform+ is +Gem::Platform::RUBY+, so
++gem build precono.gemspec+ produces a source gem that compiles the extension
+on install; a Rust toolchain (+cargo+) is therefore required when installing
+the source gem. When the extension has not been built (for example a plain
+source checkout before +rake compile+), the Ruby runtime falls back to the
+pure-Ruby engine.
 
 The JSON Schema contract from the +precono-schema/+ submodule is shipped
 inside the gem under +precono-schema/schema/+ so runtime validation needs no

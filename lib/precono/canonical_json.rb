@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "json"
+
 module Precono
   # RFC 8785 JSON Canonicalization Scheme (JCS): deterministic JSON for hashing
   # and signing. Object keys are sorted by UTF-16 code units, numbers use
@@ -13,6 +15,14 @@ module Precono
     module_function
 
     def call(value)
+      if Precono::Native::LOADED
+        begin
+          payload = JSON.generate(value)
+        rescue JSON::JSONError, TypeError, ArgumentError
+          payload = nil
+        end
+        return Precono::Native.canonical_json(payload) if payload
+      end
       case value
       when Hash then object(value)
       when Array then "[#{value.map { |item| call(item) }.join(',')}]"

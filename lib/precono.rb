@@ -82,6 +82,7 @@ module Precono
   autoload :Jsonl, File.expand_path("precono/jsonl", __dir__)
   autoload :CLI, File.expand_path("precono/cli", __dir__)
   autoload :VERSION, File.expand_path("precono/version", __dir__) unless const_defined?(:VERSION, false)
+  autoload :Native, File.expand_path("precono/native", __dir__)
 
   class << self
     # Validate a JSON-shaped hash against a Precono schema.

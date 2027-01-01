@@ -1,0 +1,16 @@
+[package]
+name = "precono-native"
+version = "0.1.7"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+name = "precono_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+magnus = { version = "0.10.0", features = ["rb-sys"] }
+precono = "0.1.8"
+rb-sys = "0.9"
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
