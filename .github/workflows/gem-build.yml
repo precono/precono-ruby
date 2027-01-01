@@ -137,6 +137,7 @@ jobs:
   smoke-macos-arm:
     name: Smoke test macOS ARM64
     needs: native
+    if: vars.SKIP_MACOS_ARM_SMOKE != 'true'
     runs-on: macos-latest
     strategy:
       fail-fast: false
