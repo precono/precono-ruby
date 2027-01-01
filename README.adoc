@@ -53,8 +53,11 @@ The name comes from Latin _praeco_ — herald.
 * Rust core via Magnus: validation and RFC 8785 canonical JSON are executed
   by the native extension built from +precono-rs+, so Ruby shares one engine
   with the Python, TypeScript and Go runtimes. Ruby-side value objects stay
-  stdlib-only (+json+, +digest+, +time+, +optparse+); the only gem dependency
-  is +rb_sys+, used to compile the native extension at install time.
+  stdlib-only (+json+, +digest+, +time+, +optparse+). The ruby-platform gem
+  uses the pure-Ruby engine and has no runtime dependencies or install-time
+  build, so source installs work without cargo, make or Ruby headers; build
+  the native extension locally with +rake compile+ when a Rust toolchain is
+  available.
 * Newline-delimited JSON helpers (+to_jsonl+ / +from_jsonl+) for diagnostic
   and log-event streams, and a +precono+ command-line tool (+validate+,
   +canonicalize+, +collect+, +fix+, +migrate+).
