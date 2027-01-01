@@ -35,7 +35,9 @@ jobs:
         with:
           subject-path: release-assets/*
       - name: Stage provenance attestation bundle
-        run: cp "${{ steps.attest.outputs.bundle-path }}" release-assets/provenance.sigstore.json
+        run: |
+          cp "${{ steps.attest.outputs.bundle-path }}" release-assets/provenance.sigstore.json
+          cp "${{ steps.attest.outputs.bundle-path }}" release-assets/provenance.intoto.jsonl
       - name: Attach release assets to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
