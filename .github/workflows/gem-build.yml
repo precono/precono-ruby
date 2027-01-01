@@ -5,7 +5,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: [main, "pkg/*"]
+    branches: [main, "pkg/*", "feat/ruby-4-1-core-0-1-9"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,6 +16,9 @@ permissions:
 
 env:
   RB_SYS_VERSION: "0.9.130"
+  RB_SYS_DOCK_BASE: "1.13.0"
+  RB_SYS_DOCK_RECIPE_REV: "89f7dd964034567155c3dbf9a296402058659a1e"
+  RB_SYS_DOCK_RUST_TOOLCHAIN: "1.100.1"
 
 jobs:
   native:
@@ -33,23 +36,6 @@ jobs:
           - x86_64-darwin
           - x64-mingw-ucrt
           - aarch64-mingw-ucrt
-        include:
-          - ruby-platform: x86_64-linux-gnu
-            image: rbsys/x86_64-linux:0.9.130
-          - ruby-platform: aarch64-linux-gnu
-            image: rbsys/aarch64-linux:0.9.130
-          - ruby-platform: x86_64-linux-musl
-            image: rbsys/x86_64-linux-musl:0.9.130
-          - ruby-platform: aarch64-linux-musl
-            image: rbsys/aarch64-linux-musl:0.9.130
-          - ruby-platform: arm64-darwin
-            image: rbsys/arm64-darwin:0.9.130
-          - ruby-platform: x86_64-darwin
-            image: rbsys/x86_64-darwin:0.9.130
-          - ruby-platform: x64-mingw-ucrt
-            image: rbsys/x64-mingw-ucrt:0.9.130
-          - ruby-platform: aarch64-mingw-ucrt
-            image: rbsys/aarch64-mingw-ucrt:0.9.130
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -59,10 +45,16 @@ jobs:
           ruby-version: "3.4"
       - name: Install rb-sys-dock
         run: gem install rb_sys -v "$RB_SYS_VERSION" --no-document
+      - name: Build the Ruby 4.1-capable rb-sys dock image
+        uses: ./.github/actions/rb-sys-dock-image
+        with:
+          platform: ${{ matrix.ruby-platform }}
+          base: ${{ env.RB_SYS_DOCK_BASE }}
+          recipe-rev: ${{ env.RB_SYS_DOCK_RECIPE_REV }}
+          rust-toolchain: ${{ env.RB_SYS_DOCK_RUST_TOOLCHAIN }}
       - name: Cross-build platform gem
         env:
-          RCD_IMAGE: ${{ matrix.image }}
-          RUBY_CC_VERSION: "4.0.2:3.4.9:3.3.11:3.2.11:3.1.7"
+          RUBY_CC_VERSION: "4.1.0:4.0.7:3.4.11:3.3.12:3.2.11:3.1.7"
         run: |
           rb-sys-dock --platform "${{ matrix.ruby-platform }}" --tag "$RB_SYS_VERSION" --build
       - name: Assert the gem carries the compiled extension for every Ruby
@@ -101,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby-version: ["3.1", "4.0"]
+        ruby-version: ["3.1", "4.0", "4.1"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -125,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby-version: ["3.4", "4.0"]
+        ruby-version: ["3.4", "4.0", "4.1"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -149,7 +141,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby-version: ["3.4", "4.0"]
+        ruby-version: ["3.4", "4.0", "4.1"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -173,7 +165,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby-version: ["3.4", "4.0"]
+        ruby-version: ["3.4", "4.0", "4.1"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -197,7 +189,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby-version: ["3.1", "4.0"]
+        ruby-version: ["3.1", "4.0", "4.1"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -216,16 +208,20 @@ jobs:
           ruby .github/scripts/smoke_installed_gem.rb
 
   smoke-windows-arm:
-    name: Smoke test Windows ARM64
+    name: Smoke test Windows ARM64 (Ruby ${{ matrix.ruby-version }})
     needs: native
     runs-on: windows-11-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ["3.4", "4.1"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
-          ruby-version: "3.4"
+          ruby-version: ${{ matrix.ruby-version }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: cross-gem-aarch64-mingw-ucrt
@@ -259,5 +255,5 @@ jobs:
       - name: Install and test gem in Alpine
         run: |
           docker run --rm --platform "${{ matrix.docker-platform }}" \
-            -v "$PWD":/work -w /work ruby:3.4-alpine \
+            -v "$PWD":/work -w /work ruby:4.1-alpine \
             sh -c 'gem install pkg/precono-*.gem --no-document && ruby .github/scripts/smoke_installed_gem.rb'

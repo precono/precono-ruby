@@ -5,10 +5,10 @@
 # install-time build (the ruby-platform source gem is the pure-Ruby fallback).
 require "rubygems/package"
 
-RUBY_VERSIONS = %w[3.1 3.2 3.3 3.4 4.0].freeze
+RUBY_VERSIONS = %w[3.1 3.2 3.3 3.4 4.0 4.1].freeze
 # Windows ARM64 Ruby builds only exist for 3.4 and newer.
 EXTENSION_VERSIONS = {
-  "aarch64-mingw-ucrt" => %w[3.4 4.0]
+  "aarch64-mingw-ucrt" => %w[3.4 4.0 4.1]
 }.freeze
 
 patterns = ARGV

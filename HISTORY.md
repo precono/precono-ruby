@@ -1,5 +1,13 @@
 # History
 
+## 0.1.12 (2027-01-01)
+
+* Build the Magnus extension against Precono core 0.1.9.
+* Add Ruby 4.1 native support: CI now tests Ruby 4.1 and the precompiled
+  platform gems carry `lib/precono/4.1/precono_native.{so,bundle}` alongside
+  Ruby 3.1 through 4.0. The cross-gem images use the Ruby 4.1-capable
+  rake-compiler-dock 1.13.0 base with a pinned Rust toolchain.
+
 ## 0.1.11 (2027-01-01)
 
 * Publish precompiled native platform gems for Linux (x86_64/aarch64, GNU
