@@ -33,12 +33,19 @@ module Precono
 
     # Validate a JSON-shaped hash against the schema for +target+.
     def validate(target, input)
+      target_name = target.to_s
+      Schema.document_for(target_name)
       if Precono::Native::LOADED
         payload = self.class.json_payload(input)
         if payload
-          return self.class.native_violations(
-            Precono::Native.validate(target.to_s, payload)
-          )
+          begin
+            return self.class.native_violations(
+              Precono::Native.validate(target_name, payload)
+            )
+          rescue ArgumentError
+            # Values JSON cannot represent in the Rust core (for example
+            # oversized integers) fall back to the pure-Ruby validator.
+          end
         end
       end
       document = Schema.document_for(target)
@@ -54,9 +61,14 @@ module Precono
       if Precono::Native::LOADED
         payload = self.class.json_payload(profile)
         if payload
-          return self.class.native_violations(
-            Precono::Native.validate_profile(payload)
-          )
+          begin
+            return self.class.native_violations(
+              Precono::Native.validate_profile(payload)
+            )
+          rescue ArgumentError
+            # Fall back to the pure-Ruby validator for values JSON cannot
+            # represent in the Rust core.
+          end
         end
       end
       return [Violation.new(pointer: "", keyword: "type")] unless profile.is_a?(Hash)
@@ -66,15 +78,22 @@ module Precono
 
     # Validate a message against a list of registered profile fragments.
     def validate_with_registry(target, input, profiles, strict: false)
+      target_name = target.to_s
+      Schema.document_for(target_name)
       if Precono::Native::LOADED
         input_payload = self.class.json_payload(input)
         profiles_payload = self.class.json_payload(Array(profiles))
         if input_payload && profiles_payload
-          return self.class.native_violations(
-            Precono::Native.validate_with_registry(
-              target.to_s, input_payload, profiles_payload, strict ? true : false
+          begin
+            return self.class.native_violations(
+              Precono::Native.validate_with_registry(
+                target_name, input_payload, profiles_payload, strict ? true : false
+              )
             )
-          )
+          rescue ArgumentError
+            # Fall back to the pure-Ruby validator for values JSON cannot
+            # represent in the Rust core.
+          end
         end
       end
       errors = validate(target, input)

@@ -21,7 +21,13 @@ module Precono
         rescue JSON::JSONError, TypeError, ArgumentError
           payload = nil
         end
-        return Precono::Native.canonical_json(payload) if payload
+        if payload
+          begin
+            return Precono::Native.canonical_json(payload)
+          rescue ArgumentError
+            # Fall back to the pure-Ruby JCS implementation.
+          end
+        end
       end
       case value
       when Hash then object(value)
