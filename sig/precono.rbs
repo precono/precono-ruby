@@ -1,0 +1,1046 @@
+# RBS type signatures for the public Precono Ruby API.
+# Regenerate with: rbs prototype rb lib/precono/*.rb
+module Precono
+  # Deterministic text projection of diagnostics for agent contexts, with an
+  # optional token budget measured in Unicode scalar values.
+  module AgentContext
+    def self?.to_agent_context: (untyped diagnostics, ?untyped? budget) -> untyped
+
+    def self?.render: (untyped diagnostics, untyped total) -> untyped
+
+    def self?.token_count: (untyped text) -> untyped
+
+    def self?.render_diagnostic: (untyped diagnostic) -> untyped
+
+    def self?.position_suffix: (untyped range) -> ("" | untyped | ::String)
+
+    def self?.fix_hash: (untyped fix) -> (nil | untyped)
+  end
+end
+
+module Precono
+  # A diagnostics baseline: a set of content keys with their occurrence
+  # counts, persisted as {"schema_version": "0.3.0", "keys": {<hex>: <count>}}.
+  class Baseline
+    def initialize: (?keys: ::Hash[untyped, untyped], ?schema_version: untyped) -> void
+
+    def self.empty: () -> untyped
+
+    def self.from_hash: (untyped hash) -> untyped
+
+    def self.from_json: (untyped json) -> untyped
+
+    def to_h: () -> { "schema_version" => untyped, "keys" => untyped }
+
+    def to_json: (*untyped _args) -> untyped
+
+    # Compare a run of diagnostics with this baseline.
+    def diff: (untyped diagnostics, ?untyped? input_digest) -> { "new" => untyped, "resolved" => untyped, "unchanged" => untyped, "counts" => untyped }
+
+    # Return a new baseline containing the run's keys and counts.
+    def update: (untyped diagnostics, ?untyped? input_digest) -> untyped
+
+    private
+
+    def key_counts: (untyped diagnostics, untyped input_digest) -> untyped
+  end
+end
+
+module Precono
+  # RFC 8785 JSON Canonicalization Scheme (JCS): deterministic JSON for hashing
+  # and signing. Object keys are sorted by UTF-16 code units, numbers use
+  # ECMAScript formatting, strings use minimal JSON escaping.
+  module CanonicalJson
+    ESCAPES: { "\b" => "\\b", "\f" => "\\f", "\n" => "\\n", "\r" => "\\r", "\t" => "\\t", "\"" => "\\\"", "\\" => "\\\\" }
+
+    def self?.call: (untyped value) -> untyped
+
+    def self?.object: (untyped hash) -> ::String
+
+    def self?.string: (untyped text) -> untyped
+
+    # ECMAScript Number::toString formatting of a finite IEEE 754 double, as
+    # required by RFC 8785 section 3.2.2.3.
+    def self?.number: (untyped value) -> ("0" | untyped)
+  end
+end
+
+module Precono
+  # A declared logging/telemetry channel: a dot-namespaced name, its minimum
+  # emitted level, and the library that owns it.
+  class Channel
+    KNOWN_KEYS: ::Array["schema_version" | "name" | "level" | "source" | "description" | "classification" | "@context" | "@type" | "@id" | "unmapped"]
+
+    def initialize: (name: untyped, level: untyped, source: untyped, ?schema_version: untyped, ?description: untyped?, ?classification: untyped?, ?jsonld_context: untyped?, ?jsonld_type: untyped?, ?jsonld_id: untyped?, ?unmapped: untyped?) -> void
+
+    def self.from_hash: (untyped hash) -> untyped
+
+    def self.from_json: (untyped json) -> untyped
+
+    def to_h: () -> untyped
+
+    def to_json: (*untyped _args) -> untyped
+  end
+end
+
+module Precono
+  # CI-native projections of diagnostics: GitHub Actions annotations, JUnit
+  # XML, Checkstyle XML and Code Climate JSON issues.
+  module CIOutputs
+    XML_ESCAPES: { "&" => "&amp;", "<" => "&lt;", ">" => "&gt;", "\"" => "&quot;", "'" => "&apos;" }
+
+    def self?.to_github_annotations: (untyped diagnostics) -> untyped
+
+    def self?.github_line: (untyped diagnostic) -> ::String
+
+    def self?.escape_message: (untyped text) -> untyped
+
+    def self?.escape_property: (untyped text) -> untyped
+
+    def self?.to_junit: (untyped diagnostics) -> ::String
+
+    def self?.junit_classname: (untyped diagnostic) -> untyped
+
+    def self?.junit_location: (untyped diagnostic) -> ("" | untyped)
+
+    def self?.to_checkstyle: (untyped diagnostics) -> ::String
+
+    def self?.to_codeclimate: (untyped diagnostics) -> ::String
+
+    def self?.codeclimate_severity: (untyped severity) -> untyped
+
+    def self?.xml_escape: (untyped text) -> untyped
+  end
+end
+
+module Precono
+  # Data classification labels ordered least to most restrictive:
+  # public < internal < private < secret. The most restrictive label in scope
+  # wins.
+  module Classification
+    LABELS: ::Array["public" | "internal" | "private" | "secret"]
+
+    RANK: untyped
+
+    # Integer rank of a label, or nil when unknown/absent.
+    def self?.rank: (untyped label) -> (nil | untyped)
+
+    # Return the most restrictive of the given labels; nil when none is given.
+    # Unknown labels raise ArgumentError.
+    def self?.most_restrictive: (*untyped labels) -> (nil | untyped)
+
+    # True when +label+ is strictly more restrictive than +max+. A nil label
+    # (unclassified) is treated as public; a nil +max+ imposes no restriction.
+    def self?.exceeds?: (untyped label, untyped max) -> (false | untyped)
+
+    # Normalize a declaration value to a label: either a label string or a
+    # declaration hash carrying a "classification" member.
+    def self?.label_of: (untyped declaration) -> untyped
+  end
+end
+
+module Precono
+  # Command-line interface for the precono gem:
+  #
+  #   precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE...
+  #   precono canonicalize FILE
+  #   precono collect --merge [--profile FILE]... [--registry FILE]... [--strict] [--output FILE] FILE...
+  #   precono fix [--unsafe] [--in-place] DIAGNOSTICS_FILE ARTIFACT_FILE...
+  #   precono migrate FILE
+  class CLI
+    @out: untyped
+
+    @err: untyped
+
+    EXIT_OK: 0
+
+    EXIT_INVALID: 1
+
+    EXIT_USAGE: 2
+
+    # Raised for command-line misuse and unreadable input files (exit 2).
+    class UsageError < StandardError
+    end
+
+    # Raised when an input file is not valid JSON (exit 1).
+    class InvalidJsonError < StandardError
+      @path: untyped
+
+      attr_reader path: untyped
+
+      def initialize: (untyped path, untyped message) -> void
+    end
+
+    # Raised when a parsed JSON document has the wrong shape for a command
+    # (exit 1).
+    class InvalidDocumentError < StandardError
+    end
+
+    def self.run: (untyped argv, ?out: untyped, ?err: untyped) -> untyped
+
+    # Detect the Precono target type of a parsed JSON document from the
+    # fields it carries (PS 0001 JSON adapter dispatch rules).
+    def self.detect_target: (untyped document) -> untyped
+
+    def initialize: (?out: untyped, ?err: untyped) -> void
+
+    def run: (untyped argv) -> untyped
+
+    private
+
+    def usage: () -> "Usage: precono COMMAND [options]\n\nCommands:\n  validate      Validate Precono JSON documents against the schema\n  canonicalize  Print RFC 8785 (JCS) canonical JSON of a JSON document\n  collect       Collect Diagnostic messages from JSON/JSONL into one Diagnostics payload\n  fix           Apply machine-applicable diagnostic fixes to artifact files\n  migrate       Migrate a 0.1/0.2 Precono document to the 0.3.0 shape\n  schema        List schema targets or print one embedded schema document\n  version       Show the precono version\n\nOptions:\n  -h, --help     Show this help\n  -v, --version  Show the precono version\n\nRun \"precono COMMAND --help\" for command-specific options.\n"
+
+    def run_schema: (untyped argv) -> untyped
+
+    def run_validate: (untyped argv) -> untyped
+
+    def run_canonicalize: (untyped argv) -> untyped
+
+    def run_collect: (untyped argv) -> untyped
+
+    def run_fix: (untyped argv) -> untyped
+
+    def run_migrate: (untyped argv) -> untyped
+
+    # Extract the diagnostic list from a Diagnostics payload or a JSON array.
+    def fix_diagnostics: (untyped document) -> untyped
+
+    # Read and parse one JSON file.
+    def parse_file: (untyped path) -> untyped
+
+    # Read JSON or JSONL documents from one file: a single JSON document, a
+    # JSON array of documents, or JSONL with one JSON value per non-blank line.
+    def parse_documents: (untyped path) -> untyped
+
+    # Load profile fragments from --profile and --registry files, yielding
+    # [path, violation] for each profile-lint violation. Returns the flat
+    # list of profile fragments, or nil when any file could not be parsed.
+    def load_profiles: (untyped paths) { (untyped, untyped) -> untyped } -> untyped
+
+    # A profile file may hold one profile fragment, an array of fragments, or
+    # a registry object with a "profiles" map (name => fragment) or array.
+    def profile_fragments: (untyped document) -> (untyped | untyped | ::Array[untyped])
+
+    def validate_document: (untyped target, untyped document, untyped profiles, ?bool strict) -> untyped
+
+    # Validate a Diagnostics payload: schema validation on the wrapper plus
+    # profile-registry validation of each diagnostic item, with pointers
+    # relative to the collection (/diagnostics/<index>/...).
+    def validate_diagnostics: (untyped document, untyped profiles, ?bool strict) -> untyped
+
+    # Validate a StreamEnvelope: schema validation of envelope and message,
+    # plus profile-registry validation of diagnostic messages.
+    def validate_stream_envelope: (untyped document, untyped profiles, ?bool strict) -> untyped
+
+    def rebase: (untyped violation, untyped prefix) -> untyped
+
+    # Extract the Diagnostic models carried by a validated document.
+    def extract_diagnostics: (untyped target, untyped document) -> untyped
+
+    def format_violation: (untyped path, untyped violation) -> untyped
+  end
+end
+
+module Precono
+  # Recursively freezes strings, arrays and hashes so a value object is
+  # immutable and Ractor-shareable.
+  module DeepFreeze
+    def self?.call: (untyped value) -> untyped
+  end
+end
+
+module Precono
+  # Derived computations over diagnostics: content keys, artifact filtering,
+  # multiplicity escalation, attestations, profile digests and discovery.
+  module Derived
+    # SHA-256 content key of a diagnostic: canonical JSON of {code,
+    # input_digest?, location?}.
+    def self?.content_key: (untyped diagnostic, ?untyped? input_digest) -> untyped
+
+    # Keep the diagnostics whose location.artifact is one of +artifacts+.
+    def self?.filter_by_artifacts: (untyped diagnostics, untyped artifacts) -> untyped
+
+    # Escalate severity one step per additional occurrence of the same content
+    # key, capped at error. All occurrences of a key share the escalated
+    # severity derived from the key's total count (count 1 unchanged,
+    # count 2 +1 step, count 3 +2 steps, count >= 4 error).
+    def self?.escalate_multiplicity: (untyped diagnostics, ?untyped? input_digest) -> untyped
+
+    # Build an in-toto Statement attesting to a Diagnostics payload.
+    def self?.attestation: (untyped diagnostics, tool: untyped, input_digest: untyped) -> { "_type" => "https://in-toto.io/Statement/v1", "subject" => ::Array[{ "name" => "precono-diagnostics", "digest" => { "sha256" => untyped } }], "predicateType" => "https://precono.org/attestation/v1", "predicate" => { "tool" => untyped, "schema_version" => untyped, "input_digest" => { "algorithm" => "sha256", "value" => untyped }, "diagnostic_count" => untyped, "content_keys" => untyped } }
+
+    # Lowercase hex SHA-256 of the canonical JSON of a profile with the
+    # top-level signature member removed.
+    def self?.profile_digest: (untyped profile) -> untyped
+
+    # Public description of a profile fragment.
+    def self?.describe_profile: (untyped profile) -> { "profile" => untyped, "profile_version" => untyped, "source" => untyped, "schema_version" => untyped, "codes" => untyped, "channels" => untyped, "extensions" => untyped, "code_prefixes" => untyped }
+
+    def self?.diagnostic_hash: (untyped diagnostic) -> untyped
+
+    def self?.diagnostic_models: (untyped diagnostics) -> untyped
+
+    def self?.diagnostics_collection: (untyped value) -> untyped
+
+    def self?.artifact_in?: (untyped diagnostic, untyped artifacts) -> untyped
+
+    SEVERITY_ORDER: ::Array["hint" | "info" | "warning" | "error"]
+
+    def self?.escalate_severity: (untyped severity, untyped steps) -> untyped
+  end
+end
+
+module Precono
+  # A diagnostic message (error, warning, info or hint) emitted as API data.
+  #
+  # Instances are frozen and Ractor-shareable: all nested values are deeply
+  # frozen on construction. Unknown top-level fields are preserved in
+  # +unmapped+ and written back at the top level on serialization.
+  class Diagnostic
+    KNOWN_KEYS: ::Array["schema_version" | "code" | "severity" | "message" | "source" | "status" | "classification" | "location" | "notes" | "related" | "fix" | "correlation_id" | "metadata" | "@context" | "@type" | "@id" | "unmapped"]
+
+    def initialize: (code: untyped, severity: untyped, message: untyped, source: untyped, ?schema_version: untyped, ?status: untyped?, ?classification: untyped?, ?location: untyped?, ?notes: untyped?, ?related: untyped?, ?fix: untyped?, ?correlation_id: untyped?, ?metadata: untyped?, ?jsonld_context: untyped?, ?jsonld_type: untyped?, ?jsonld_id: untyped?, ?unmapped: untyped?) -> void
+
+    def self.from_hash: (untyped hash) -> untyped
+
+    def self.from_json: (untyped json) -> untyped
+
+    def to_h: () -> untyped
+
+    def to_json: (*untyped _args) -> untyped
+
+    private
+
+    def normalize_location: (untyped location) -> untyped
+
+    def normalize_related: (untyped related) -> (nil | untyped)
+  end
+end
+
+module Precono
+  # A collection of Diagnostic messages exchanged as one payload.
+  class Diagnostics
+    KNOWN_KEYS: ::Array["schema_version" | "diagnostics" | "provenance" | "@context" | "@type" | "@id" | "unmapped"]
+
+    def initialize: (diagnostics: untyped, ?schema_version: untyped, ?provenance: untyped?, ?jsonld_context: untyped?, ?jsonld_type: untyped?, ?jsonld_id: untyped?, ?unmapped: untyped?) -> void
+
+    def self.from_hash: (untyped hash) -> untyped
+
+    def self.from_json: (untyped json) -> untyped
+
+    # Serialize a Diagnostics collection (or an array of Diagnostic / hashes)
+    # as newline-delimited JSON: one canonical JSON diagnostic per line.
+    def self.to_jsonl: (untyped value) -> untyped
+
+    # Parse newline-delimited diagnostics. Blank lines are ignored; each line
+    # is parsed with Diagnostic.from_json semantics.
+    def self.from_jsonl: (untyped jsonl) -> untyped
+
+    def to_h: () -> untyped
+
+    def to_json: (*untyped _args) -> untyped
+
+    private
+
+    def normalize_diagnostics: (untyped diagnostics) -> untyped
+  end
+end
+
+module Precono
+  # Message-type dispatch rules shared by the stream-envelope validator, the
+  # StreamEnvelope model parser and the CLI.
+  module Dispatch
+    POLICY_KEYS: ::Array["filter" | "routing" | "escalations" | "suppressions" | "sampling" | "budget"]
+
+    ENVELOPE_EXCLUDED_KEYS: ::Array["diagnostics" | "code" | "severity" | "name" | "level" | "source"]
+
+    # Detect the Precono message target of a JSON object, in precedence order:
+    # diagnostics when it carries +diagnostics+; diagnostic when it carries
+    # +severity+ or +code+; log_event when it carries +channel+ or +timestamp+;
+    # channel when it carries +name+ or both +level+ and +source+. Returns nil
+    # when no target matches.
+    def self?.message_target: (untyped document) -> (nil | "diagnostics" | "diagnostic" | "log_event" | "channel")
+
+    # Detect a Precono document target: a stream envelope (+message+ object
+    # without message-target discriminator keys, checked first because an
+    # envelope may carry +timestamp+), else the message target, else provenance
+    # (+tool+ or +input_digest+), else policy (any policy key). Returns nil
+    # when no target matches.
+    def self?.document_target: (untyped document) -> (nil | "stream_envelope" | untyped | "provenance" | "policy")
+  end
+end
+
+module Precono
+  # Federation helpers: schema-version negotiation between peers and trust
+  # status of signed profile fragments against pinned digests.
+  module Federation
+    VERSION_PATTERN: ::Regexp
+
+    # Highest common <major>.<minor> between the offered and supported schema
+    # version arrays, compared numerically, or nil when no version overlaps.
+    def self?.negotiate_schema: (untyped offered, untyped supported) -> (nil | ::String)
+
+    # Trust status of a profile fragment against pinned digests and a revoked
+    # key list. Precedence: unsigned, revoked, unknown_key, digest_mismatch,
+    # trusted.
+    def self?.profile_trust: (untyped profile, untyped trusted_keys, untyped revoked_keyids) -> ("unsigned" | "revoked" | "unknown_key" | "digest_mismatch" | "trusted")
+
+    # Distinct [major, minor] integer pairs from valid SemVer-like strings.
+    def self?.minor_pairs: (untyped versions) -> untyped
+  end
+end
+
+module Precono
+  # One parsed filter rule: selector=level.
+  class FilterRule
+    def initialize: (selector: untyped, level: untyped) -> void
+  end
+end
+
+module Precono
+  # Applies machine-applicable Diagnostic fixes to artifact sources. Edit
+  # offsets count Unicode scalar values; conflicting edits are skipped.
+  module FixApplier
+    # Apply the fixes carried by +diagnostics+ to +sources+ (artifact string
+    # -> text). Returns {"sources" => {...}, "applied" => n, "skipped" => n}.
+    def self?.apply_fixes: (untyped sources, untyped diagnostics, ?bool unsafe) -> { "sources" => untyped, "applied" => untyped, "skipped" => untyped }
+
+    def self?.normalize_sources: (untyped sources) -> (::Hash[untyped, untyped] | untyped)
+
+    def self?.diagnostics_list: (untyped diagnostics) -> untyped
+
+    def self?.fix_for: (untyped diagnostic) -> (untyped | nil)
+
+    def self?.applicable?: (untyped applicability, untyped unsafe) -> untyped
+
+    def self?.artifact_and_range: (untyped location) -> (::Array[nil] | ::Array[untyped])
+
+    # [start_offset, end_offset] when the range carries valid integer offsets
+    # within text, else nil (line/column-only ranges are unsupported).
+    def self?.offset_bounds: (untyped range, untyped text) -> (nil | ::Array[untyped])
+
+    def self?.position_hash: (untyped position) -> untyped
+
+    def self?.conflicts?: (untyped accepted, untyped start_offset, untyped end_offset) -> untyped
+
+    def self?.apply_edits: (untyped text, untyped edits) -> untyped
+  end
+end
+
+module Precono
+  # Newline-delimited JSON helpers shared by stream models.
+  module Jsonl
+    # Serialize objects responding to +to_h+ as one canonical (RFC 8785) JSON
+    # object per line, each line terminated by LF.
+    def self?.encode: (untyped items) -> untyped
+
+    # Parse a JSONL string, ignoring blank lines, and collect the result of
+    # yielding each non-blank line to the caller's block.
+    def self?.decode: (untyped string) { (untyped) -> untyped } -> untyped
+  end
+end
+
+module Precono
+  # An abstract, platform-neutral locator for a diagnostic or event: artifact
+  # URI reference, range of positions, pointer with pointer_scheme, symbol,
+  # context snippet, and namespaced extension attributes. At least one locating
+  # facet must be present.
+  class Location
+    KNOWN_KEYS: ::Array["artifact" | "range" | "pointer" | "pointer_scheme" | "symbol" | "context" | "@context" | "@type" | "@id" | "unmapped"]
+
+    def initialize: (?artifact: untyped?, ?range: untyped?, ?pointer: untyped?, ?pointer_scheme: untyped?, ?symbol: untyped?, ?context: untyped?, ?jsonld_context: untyped?, ?jsonld_type: untyped?, ?jsonld_id: untyped?, ?unmapped: untyped?) -> void
+
+    def self.from_hash: (untyped hash) -> untyped
+
+    def self.from_json: (untyped json) -> untyped
+
+    def to_h: () -> untyped
+
+    def to_json: (*untyped _args) -> untyped
+
+    private
+
+    def normalize_range: (untyped value) -> untyped
+  end
+end
+
+module Precono
+  # A telemetry event emitted on a Precono channel.
+  class LogEvent
+    KNOWN_KEYS: ::Array["schema_version" | "timestamp" | "channel" | "level" | "message" | "attributes" | "correlation_id" | "classification" | "@context" | "@type" | "@id" | "unmapped"]
+
+    def initialize: (timestamp: untyped, channel: untyped, level: untyped, ?schema_version: untyped, ?message: untyped?, ?attributes: untyped?, ?correlation_id: untyped?, ?classification: untyped?, ?jsonld_context: untyped?, ?jsonld_type: untyped?, ?jsonld_id: untyped?, ?unmapped: untyped?) -> void
+
+    def self.from_hash: (untyped hash) -> untyped
+
+    def self.from_json: (untyped json) -> untyped
+
+    # Serialize a LogEvent or an array of LogEvent / hashes as
+    # newline-delimited JSON: one canonical JSON event per line.
+    def self.to_jsonl: (untyped events) -> untyped
+
+    # Parse newline-delimited log events. Blank lines are ignored; each line
+    # is parsed with LogEvent.from_json semantics.
+    def self.from_jsonl: (untyped jsonl) -> untyped
+
+    def to_h: () -> untyped
+
+    def to_json: (*untyped _args) -> untyped
+  end
+end
+
+module Precono
+  # Migrates 0.1/0.2 Precono documents to the 0.3.0 wire shape: bumps legacy
+  # schema_version values and rewrites legacy Location fields (document,
+  # element_id, line, column, span) into artifact/pointer/range.
+  module Migration
+    LEGACY_VERSION: ::Regexp
+
+    LEGACY_LOCATION_KEYS: ::Array["document" | "element_id" | "line" | "column" | "span"]
+
+    LOCATION_KEYS: ::Array["artifact" | "range" | "pointer" | "pointer_scheme" | "symbol" | "context" | "document" | "element_id" | "line" | "column" | "span" | "@context" | "@type" | "@id" | "unmapped"]
+
+    EXTENSION_KEY: ::Regexp
+
+    def self?.migrate: (untyped document) -> untyped
+
+    def self?.migrate_value: (untyped value, location: untyped, root: untyped) -> untyped
+
+    def self?.root_location?: (untyped hash) -> (false | untyped)
+
+    def self?.migrate_location: (untyped location) -> untyped
+
+    def self?.migrate_range: (untyped location) -> (untyped | untyped | nil)
+  end
+end
+
+module Precono
+  # A portable policy document: filter levels, routing to sinks, severity
+  # escalation, expiring suppressions, deterministic sampling and a budget.
+  class Policy
+    LEVEL_ORDER: ::Array["trace" | "debug" | "info" | "warn" | "error" | "fatal"]
+
+    SEVERITY_ORDER: ::Array["hint" | "info" | "warning" | "error"]
+
+    SEVERITY_LEVELS: { "hint" => "debug", "info" => "info", "warning" => "warn", "error" => "error" }
+
+    SINK_PATTERN: ::Regexp
+
+    # Parse a filter expression: comma-separated selector=level rules.
+    def self.parse_filter: (untyped expression, ?pointer: ::String) -> untyped
+
+    # Parse a routing expression: comma-separated selector=>sink rules.
+    def self.parse_routing: (untyped expression, ?pointer: ::String) -> untyped
+
+    # Validate and parse a policy document.
+    def self.from_hash: (untyped doc) -> untyped
+
+    def self.from_json: (untyped json) -> untyped
+
+    # Evaluate a policy against one message at instant +now+ (RFC 3339).
+    def self.evaluate: (untyped policy, untyped message, untyped now) -> { "emit" => untyped, "sinks" => untyped, "severity" => untyped, "reason" => untyped }
+
+    # Evaluate a list of messages, applying the policy budget.
+    def self.apply: (untyped policy, untyped messages, untyped now) -> untyped
+
+    def self.coerce: (untyped policy) -> untyped
+
+    def self.grammar_error: (untyped pointer, untyped message) -> untyped
+
+    def self.parse_selector: (untyped expression, untyped pointer) -> untyped
+
+    def self.parse_time: (untyped value, untyped pointer) -> untyped
+
+    def self.mostly_specific: (untyped rules, untyped candidates) { (?) -> untyped } -> untyped
+
+    def self.message_access: (untyped message) -> untyped
+
+    def self.candidates_for: (untyped type, untyped message) -> untyped
+
+    def self.effective_severity: (untyped policy, untyped type, untyped message, untyped candidates) -> (nil | untyped)
+
+    def self.filtered?: (untyped policy, untyped type, untyped message, untyped severity, untyped candidates) -> (false | untyped)
+
+    def self.suppressed?: (untyped policy, untyped candidates, untyped now) -> untyped
+
+    def self.sampled_out?: (untyped policy, untyped canonical_message) -> (false | untyped)
+
+    def self.routing_sinks: (untyped policy, untyped candidates) -> untyped
+
+    def initialize: (?schema_version: untyped, ?filter: untyped?, ?routing: untyped?, ?escalations: untyped?, ?suppressions: untyped?, ?sampling: untyped?, ?budget: untyped?) -> void
+
+    def to_h: () -> untyped
+
+    def evaluate: (untyped message, untyped now) -> untyped
+
+    def apply: (untyped messages, untyped now) -> untyped
+  end
+end
+
+module Precono
+  # A point in the artifact's text: a 0-based Unicode scalar-value offset, or
+  # 1-based line and column. At least one coordinate must be present.
+  class Position
+    KNOWN_KEYS: ::Array["offset" | "line" | "column"]
+
+    def initialize: (?offset: untyped?, ?line: untyped?, ?column: untyped?, ?unmapped: untyped?) -> void
+
+    def self.from_hash: (untyped hash) -> untyped
+
+    # Validate a raw position hash through the Location schema's position
+    # definition and re-base the violation pointers onto the position itself.
+    def self.validate_position: (untyped raw) -> untyped
+
+    def to_h: () -> untyped
+  end
+end
+
+module Precono
+  # Export projections of a Diagnostics payload into external formats:
+  # SARIF 2.1.0, LSP 3.17 diagnostics and code actions, and OTLP JSON logs.
+  module Projections
+    SARIF_LEVELS: { "error" => "error", "warning" => "warning", "info" => "note", "hint" => "note" }
+
+    LSP_SEVERITIES: { "error" => 1, "warning" => 2, "info" => 3, "hint" => 4 }
+
+    OTLP_SEVERITIES: { "error" => ::Array[17 | "ERROR"], "warning" => ::Array[13 | "WARN"], "info" => ::Array[9 | "INFO"], "hint" => ::Array[5 | "DEBUG"] }
+
+    def self?.to_sarif: (untyped diagnostics) -> { "$schema" => "https://json.schemastore.org/sarif-2.1.0.json", "version" => "2.1.0", "runs" => ::Array[{ "tool" => { "driver" => { "name" => "precono", "informationUri" => "https://www.precono.org", "rules" => untyped } }, "results" => untyped }] }
+
+    def self?.sarif_result: (untyped diagnostic) -> untyped
+
+    def self?.sarif_fixes: (untyped diagnostic) -> (::Array[untyped] | untyped)
+
+    def self?.region_for_range: (untyped range) -> (nil | untyped)
+
+    def self?.to_lsp: (untyped diagnostics, ?::Hash[untyped, untyped] documents) -> untyped
+
+    def self?.to_lsp_code_actions: (untyped diagnostics, ?::Hash[untyped, untyped] documents) -> untyped
+
+    def self?.to_otlp: (untyped diagnostics) -> { "resourceLogs" => ::Array[{ "resource" => { "attributes" => ::Array[{ "key" => "service.name", "value" => { "stringValue" => "precono" } }] }, "scopeLogs" => ::Array[{ "scope" => { "name" => "precono" }, "logRecords" => untyped }] }] }
+
+    def self?.append_range_attributes: (untyped attributes, untyped position, untyped side) -> (nil | untyped)
+
+    def self?.string_attribute: (untyped key, untyped value) -> { "key" => untyped, "value" => { "stringValue" => untyped } }
+
+    def self?.lsp_range: (untyped range, untyped artifact, untyped documents) -> { "start" => untyped, "end" => untyped }
+
+    def self?.lsp_position: (untyped position, untyped artifact, untyped documents) -> ({ "line" => 0, "character" => 0 } | untyped)
+
+    # Convert a 0-based Unicode scalar-value offset into a 0-based line and
+    # 0-based UTF-16 code-unit character over LF-normalised text.
+    def self?.offset_to_position: (untyped text, untyped offset) -> ::Array[untyped]
+
+    # Return [start_hash, end_hash] for a Range model or JSON range hash.
+    def self?.position_pairs: (untyped range) -> ::Array[untyped]
+
+    def self?.position_hash: (untyped position) -> untyped
+
+    def self?.diagnostic_list: (untyped diagnostics) -> untyped
+  end
+end
+
+module Precono
+  # A half-open range between two positions in the artifact's text: start is
+  # inclusive, end is exclusive.
+  class Range
+    KNOWN_KEYS: ::Array["start" | "end"]
+
+    def initialize: (start: untyped, **untyped rest) -> void
+
+    def self.from_hash: (untyped hash) -> untyped
+
+    # Validate a raw range hash through the Location schema and re-base the
+    # violation pointers onto the range itself.
+    def self.validate_range: (untyped raw) -> untyped
+
+    def to_h: () -> untyped
+
+    private
+
+    def normalize_position: (untyped value) -> untyped
+  end
+end
+
+module Precono
+  # Sink-aware classification redaction. Values classified above a sink's
+  # maximum label are replaced with "[redacted]"; messages above the maximum
+  # can be restricted (dropped) before reaching the sink.
+  module Redaction
+    REDACTED: "[redacted]"
+
+    # Return a copy of a message (Diagnostic, LogEvent, Channel, Diagnostics or
+    # JSON hash) with payload values classified above +max_classification+
+    # replaced by "[redacted]".
+    #
+    # A value's effective classification is the most restrictive of the
+    # message's own classification and the declared classification of the
+    # extension attribute (from +extensions+, keyed by "<profile>.<attribute>",
+    # values either a label or a declaration hash).
+    def self?.redact: (untyped value, max_classification: untyped, ?extensions: ::Hash[untyped, untyped], ?channels: untyped) -> untyped
+
+    # Drop messages whose effective classification exceeds +max_classification+.
+    def self?.restrict_for_sink: (untyped messages, max_classification: untyped, ?extensions: ::Hash[untyped, untyped], ?channels: untyped) -> untyped
+
+    # Whether a sink with maximum label +max_classification+ may receive the
+    # message (effective message classification does not exceed the maximum).
+    def self?.sink_allows?: (untyped max_classification, untyped message, ?extensions: ::Hash[untyped, untyped], ?channels: untyped) -> untyped
+
+    # The effective classification of a message itself: most restrictive of
+    # its own classification and (for a LogEvent) its declared channel
+    # classification.
+    def self?.message_classification: (untyped message, ?extensions: ::Hash[untyped, untyped], ?channels: untyped) -> untyped
+
+    def self?.normalize_max: (untyped label) -> (nil | untyped)
+
+    def self?.extension_label_map: (untyped extensions) -> untyped
+
+    def self?.channel_label_map: (untyped channels) -> untyped
+
+    def self?.redact_diagnostic: (untyped diagnostic, untyped max, untyped extension_labels) -> untyped
+
+    def self?.redact_log_event: (untyped event, untyped max, untyped extension_labels, untyped channel_labels) -> untyped
+
+    def self?.redact_channel: (untyped channel, untyped max) -> untyped
+
+    def self?.redact_hash: (untyped value, untyped max, untyped extension_labels, untyped channel_labels) -> untyped
+
+    def self?.redact_map: (untyped map, untyped message_label, untyped max, untyped extension_labels, ?skip_keys: untyped) -> untyped
+  end
+end
+
+module Precono
+  # A registry aggregates profile fragments declared by libraries: their
+  # sources, code dictionary, extension declarations and channels. A host
+  # builds a Registry from the providers it knows about and validates messages
+  # against it; libraries never depend on the host.
+  class Registry
+    @profiles: untyped
+
+    attr_reader profiles: untyped
+
+    def initialize: (?untyped profiles) -> void
+
+    def validate: (untyped target, untyped input, ?strict: bool) -> untyped
+
+    def sources: () -> untyped
+
+    def codes: () -> untyped
+
+    def extensions: () -> untyped
+
+    def channels: () -> untyped
+
+    # Resolve a declared code or one of its aliases to the canonical code
+    # (the entry key in a registered profile's codes map); nil when unknown.
+    def resolve_code: (untyped code) -> (nil | untyped)
+
+    # Describe a profile fragment's public contract.
+    def describe_profile: (untyped profile) -> untyped
+  end
+end
+
+module Precono
+  # A diagnostic related to another diagnostic: code, optional message and
+  # location, plus preserved unknown fields.
+  class RelatedDiagnostic
+    KNOWN_KEYS: ::Array["code" | "message" | "location"]
+
+    def initialize: (code: untyped, ?message: untyped?, ?location: untyped?, ?unmapped: untyped?) -> void
+
+    def self.from_hash: (untyped hash) -> untyped
+
+    def to_h: () -> untyped
+
+    private
+
+    def normalize_location: (untyped location) -> untyped
+
+    def normalized_unmapped: (untyped unmapped) -> (::Hash[untyped, untyped] | untyped)
+
+    # Validate the related-diagnostic object by embedding it in a minimal
+    # Diagnostic, then re-base the violation pointers onto the item.
+    def validate_related_item: (untyped raw) -> untyped
+  end
+end
+
+module Precono
+  # One parsed routing rule: selector=>sink.
+  class RoutingRule
+    def initialize: (selector: untyped, sink: untyped) -> void
+  end
+end
+
+module Precono
+  # Ingests SARIF 2.1.0 logs and converts their results into a Precono
+  # Diagnostics payload.
+  module SarifImport
+    SKIPPED_KINDS: ::Array["pass" | "notApplicable"]
+
+    LEVEL_SEVERITIES: { "error" => "error", "warning" => "warning", "note" => "info", "none" => "hint" }
+
+    # Accepts a single SARIF log object or an array of log objects. Logs
+    # without a `runs` array contribute no diagnostics. Results with `kind`
+    # `pass` or `notApplicable` are skipped.
+    def self?.from_sarif: (untyped sarif) -> { "schema_version" => untyped, "diagnostics" => untyped }
+
+    def self?.map_run: (untyped run) -> (::Array[untyped] | untyped)
+
+    def self?.map_result: (untyped result, untyped source, untyped rules) -> untyped
+
+    def self?.resolve_rule: (untyped result, untyped rules) -> ::Array[untyped]
+
+    def self?.resolve_level: (untyped result, untyped rule) -> (untyped | "warning")
+
+    def self?.resolve_message: (untyped result, untyped rule, untyped code) -> untyped
+
+    def self?.level_to_severity: (untyped level) -> untyped
+
+    def self?.map_region: (untyped region) -> (nil | { "start" => untyped, "end" => untyped })
+
+    def self?.map_location: (untyped physical) -> (nil | untyped)
+
+    def self?.first_location: (untyped result) -> (nil | untyped)
+
+    def self?.map_related: (untyped result, untyped code) -> (::Array[untyped] | untyped)
+
+    def self?.map_fix: (untyped result) -> (nil | untyped)
+
+    def self?.map_artifact_changes: (untyped changes) -> (::Array[untyped] | untyped)
+
+    def self?.artifact_uri: (untyped physical) -> (nil | untyped)
+
+    def self?.message_text: (untyped message) -> (nil | untyped)
+
+    def self?.positive_int: (untyped value) -> (untyped | nil)
+
+    def self?.non_empty_string: (untyped value) -> (untyped | nil)
+
+    def self?.normalize_identifier: (untyped raw, lower: untyped) -> ("sarif" | ::String | "SARIF_UNKNOWN" | untyped)
+  end
+end
+
+module Precono
+  # Exposes the JSON Schema documents embedded in SchemaData (deeply frozen)
+  # to the validator. The embedded sources are generated from the
+  # precono-schema submodule and parsed once at require time into frozen
+  # constants so the same objects can be shared across Ractors without any
+  # filesystem read at require time.
+  class Schema
+    ROOT: untyped
+
+    SCHEMA_ROOT: untyped
+
+    SCHEMA_DIR: untyped
+
+    def self.load_schema: (untyped filename) -> untyped
+
+    def self.load_enums: () -> untyped
+
+    DIAGNOSTIC: untyped
+
+    LOCATION: untyped
+
+    CHANNEL: untyped
+
+    LOG_EVENT: untyped
+
+    DIAGNOSTICS: untyped
+
+    PROFILE: untyped
+
+    PROVENANCE: untyped
+
+    STREAM_ENVELOPE: untyped
+
+    POLICY: untyped
+
+    ENUMS_DOC: untyped
+
+    MANIFEST: untyped
+
+    EXTRA_TARGETS: ::Array["enums" | "dictionary_data" | "manifest"]
+
+    BY_FILE: { "diagnostic.schema.json" => untyped, "location.schema.json" => untyped, "channel.schema.json" => untyped, "log_event.schema.json" => untyped, "diagnostics.schema.json" => untyped, "profile.schema.json" => untyped, "provenance.schema.json" => untyped, "stream_envelope.schema.json" => untyped, "policy.schema.json" => untyped }
+
+    TARGETS: { "diagnostic" => untyped, "location" => untyped, "channel" => untyped, "log_event" => untyped, "diagnostics" => untyped, "profile" => untyped, "provenance" => untyped, "stream_envelope" => untyped, "policy" => untyped }
+
+    def self.document_for: (untyped target) -> untyped
+
+    def self.resolve_ref: (untyped ref) -> untyped
+
+    def self.enum_values: (untyped name) -> untyped
+
+    # Names accepted by `precono schema NAME`: the manifest schema targets plus
+    # enums, dictionary_data and manifest.
+    def self.schema_target_names: () -> untyped
+
+    # Embedded JSON source of a schema target, or nil when unknown.
+    def self.schema_target_source: (untyped name) -> untyped
+
+    # Filesystem path of a schema target, or nil when unknown. The embedded
+    # sources are authoritative; this reference path remains available for
+    # tooling that wants the source files from the submodule.
+    def self.schema_target_path: (untyped name) -> untyped
+  end
+end
+
+module Precono
+  module SchemaData
+    SOURCES: { "channel.schema.json" => "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"https://precono.org/schema/0.3/channel.schema.json\",\n  \"title\": \"Precono Channel\",\n  \"description\": \"A declared logging/telemetry channel: a dot-namespaced name, its minimum emitted level, and the library that owns it.\",\n  \"type\": \"object\",\n  \"required\": [\n    \"name\",\n    \"level\",\n    \"source\"\n  ],\n  \"additionalProperties\": true,\n  \"properties\": {\n    \"schema_version\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\",\n      \"default\": \"0.3.0\",\n      \"description\": \"SemVer of the Precono schema this channel declaration conforms to.\"\n    },\n    \"name\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[a-z][a-z0-9_]*(\\\\.[a-z][a-z0-9_]*)+$\",\n      \"description\": \"Dot-namespaced channel name owned by a profile, e.g. globex.compile.\"\n    },\n    \"level\": {\n      \"enum\": [\n        \"trace\",\n        \"debug\",\n        \"info\",\n        \"warn\",\n        \"error\",\n        \"fatal\"\n      ],\n      \"description\": \"Declared minimum level the channel emits; hosts filter events below it.\"\n    },\n    \"source\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[a-z][a-z0-9_]*$\",\n      \"description\": \"Library that owns the channel.\"\n    },\n    \"description\": {\n      \"type\": \"string\",\n      \"description\": \"Human-readable description of the channel.\"\n    },\n    \"classification\": {\n      \"enum\": [\n        \"public\",\n        \"internal\",\n        \"private\",\n        \"secret\"\n      ],\n      \"description\": \"Data classification label of the channel.\"\n    },\n    \"@context\": {\n      \"type\": [\n        \"string\",\n        \"object\",\n        \"array\"\n      ],\n      \"description\": \"JSON-LD context: a URI reference, an inline context object, or an array of contexts (e.g. https://precono.org/ns/0.3/context.jsonld). Accepted as a JSON-LD keyword.\"\n    },\n    \"@type\": {\n      \"type\": [\n        \"string\",\n        \"array\"\n      ],\n      \"description\": \"JSON-LD type of this object, e.g. precono:Channel (expanding to https://precono.org/ns/0.3#Channel). Accepted as a JSON-LD keyword.\"\n    },\n    \"@id\": {\n      \"type\": \"string\",\n      \"description\": \"JSON-LD node identifier (an IRI). Accepted as a JSON-LD keyword.\"\n    }\n  }\n}\n", "diagnostic.schema.json" => "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"https://precono.org/schema/0.3/diagnostic.schema.json\",\n  \"title\": \"Precono Diagnostic\",\n  \"description\": \"A single diagnostic message (error, warning, info or hint) emitted as API data by a Precono producer library.\",\n  \"type\": \"object\",\n  \"required\": [\n    \"code\",\n    \"severity\",\n    \"message\",\n    \"source\"\n  ],\n  \"additionalProperties\": true,\n  \"properties\": {\n    \"schema_version\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\",\n      \"default\": \"0.3.0\",\n      \"description\": \"SemVer of the Precono schema this message conforms to. Optional on input; runtimes materialise the default.\"\n    },\n    \"code\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[A-Z][A-Z0-9_]*$\",\n      \"description\": \"Namespaced diagnostic code, e.g. ACME_PARSE_ERROR. The namespace prefix is owned by the emitting library's profile.\"\n    },\n    \"severity\": {\n      \"enum\": [\n        \"error\",\n        \"warning\",\n        \"info\",\n        \"hint\"\n      ],\n      \"description\": \"Severity of the diagnostic.\"\n    },\n    \"message\": {\n      \"type\": \"string\",\n      \"description\": \"Human-readable message text.\"\n    },\n    \"source\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[a-z][a-z0-9_]*$\",\n      \"description\": \"Library that emitted the diagnostic, e.g. acme, globex.\"\n    },\n    \"status\": {\n      \"enum\": [\n        \"open\",\n        \"resolved\",\n        \"suppressed\"\n      ],\n      \"description\": \"Optional lifecycle status of the diagnostic.\"\n    },\n    \"classification\": {\n      \"enum\": [\n        \"public\",\n        \"internal\",\n        \"private\",\n        \"secret\"\n      ],\n      \"description\": \"Data classification label (most restrictive in scope wins).\"\n    },\n    \"location\": {\n      \"$ref\": \"location.schema.json\"\n    },\n    \"notes\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      },\n      \"description\": \"Additional free-text notes.\"\n    },\n    \"related\": {\n      \"type\": \"array\",\n      \"description\": \"Other diagnostics related to this one.\",\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"code\"\n        ],\n        \"additionalProperties\": true,\n        \"properties\": {\n          \"code\": {\n            \"type\": \"string\",\n            \"pattern\": \"^[A-Z][A-Z0-9_]*$\",\n            \"description\": \"Diagnostic code of the related diagnostic.\"\n          },\n          \"message\": {\n            \"type\": \"string\",\n            \"description\": \"Optional human-readable message for the related diagnostic.\"\n          },\n          \"location\": {\n            \"$ref\": \"location.schema.json\",\n            \"description\": \"Optional location of the related diagnostic.\"\n          }\n        }\n      }\n    },\n    \"fix\": {\n      \"type\": \"object\",\n      \"additionalProperties\": true,\n      \"required\": [\n        \"applicability\",\n        \"edits\"\n      ],\n      \"description\": \"Machine-applicable remediation for this diagnostic: an applicability, optional confidence/rationale/links and one or more edits, each anchored at a Location.\",\n      \"properties\": {\n        \"applicability\": {\n          \"enum\": [\n            \"safe\",\n            \"unsafe\",\n            \"manual\"\n          ],\n          \"description\": \"Whether the edit may be applied automatically (safe), needs review (unsafe) or is manual.\"\n        },\n        \"confidence\": {\n          \"type\": \"number\",\n          \"minimum\": 0,\n          \"maximum\": 1,\n          \"description\": \"Producer confidence in the fix, in [0, 1].\"\n        },\n        \"rationale\": {\n          \"type\": \"string\",\n          \"description\": \"Why the fix applies.\"\n        },\n        \"edits\": {\n          \"type\": \"array\",\n          \"description\": \"Machine-applicable edits.\",\n          \"items\": {\n            \"type\": \"object\",\n            \"additionalProperties\": true,\n            \"required\": [\n              \"location\"\n            ],\n            \"properties\": {\n              \"location\": {\n                \"$ref\": \"location.schema.json\"\n              },\n              \"replacement\": {\n                \"type\": \"string\",\n                \"description\": \"Replacement text; absent means deletion.\"\n              }\n            }\n          }\n        },\n        \"links\": {\n          \"type\": \"array\",\n          \"items\": {\n            \"type\": \"string\",\n            \"pattern\": \"^[A-Za-z][A-Za-z0-9+.-]*:\"\n          },\n          \"description\": \"Documentation links (URI references).\"\n        }\n      }\n    },\n    \"correlation_id\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"description\": \"Opaque identifier shared by diagnostics and log events from one operation.\"\n    },\n    \"metadata\": {\n      \"type\": \"object\",\n      \"additionalProperties\": true,\n      \"description\": \"Extension attributes namespaced by profile, e.g. acme.record_id. Free-form map; namespaced keys are checked against registered profiles.\"\n    },\n    \"unmapped\": {\n      \"type\": \"object\",\n      \"additionalProperties\": true,\n      \"description\": \"Unknown fields preserved verbatim from a newer emitter. Runtimes merge parsed unknown top-level fields into this map and write its entries back as top-level fields on serialization.\"\n    },\n    \"@context\": {\n      \"type\": [\n        \"string\",\n        \"object\",\n        \"array\"\n      ],\n      \"description\": \"JSON-LD context: a URI reference, an inline context object, or an array of contexts (e.g. https://precono.org/ns/0.3/context.jsonld). Accepted as a JSON-LD keyword.\"\n    },\n    \"@type\": {\n      \"type\": [\n        \"string\",\n        \"array\"\n      ],\n      \"description\": \"JSON-LD type of this object, e.g. precono:Diagnostic (expanding to https://precono.org/ns/0.3#Diagnostic). Accepted as a JSON-LD keyword.\"\n    },\n    \"@id\": {\n      \"type\": \"string\",\n      \"description\": \"JSON-LD node identifier (an IRI). Accepted as a JSON-LD keyword.\"\n    }\n  }\n}\n", "diagnostics.schema.json" => "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"https://precono.org/schema/0.3/diagnostics.schema.json\",\n  \"title\": \"Precono Diagnostics\",\n  \"description\": \"A collection of Diagnostic messages exchanged as one payload.\",\n  \"type\": \"object\",\n  \"required\": [\n    \"diagnostics\"\n  ],\n  \"additionalProperties\": true,\n  \"properties\": {\n    \"schema_version\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\",\n      \"default\": \"0.3.0\",\n      \"description\": \"SemVer of the Precono schema this payload conforms to.\"\n    },\n    \"diagnostics\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"$ref\": \"diagnostic.schema.json\"\n      },\n      \"description\": \"The diagnostics in this payload.\"\n    },\n    \"provenance\": {\n      \"$ref\": \"provenance.schema.json\",\n      \"description\": \"Provenance of this diagnostic set: producer tool, schema version and input digest.\"\n    },\n    \"unmapped\": {\n      \"type\": \"object\",\n      \"additionalProperties\": true,\n      \"description\": \"Unknown fields preserved verbatim from a newer emitter. Runtimes merge parsed unknown top-level fields into this map and write its entries back as top-level fields on serialization.\"\n    },\n    \"@context\": {\n      \"type\": [\n        \"string\",\n        \"object\",\n        \"array\"\n      ],\n      \"description\": \"JSON-LD context: a URI reference, an inline context object, or an array of contexts (e.g. https://precono.org/ns/0.3/context.jsonld). Accepted as a JSON-LD keyword.\"\n    },\n    \"@type\": {\n      \"type\": [\n        \"string\",\n        \"array\"\n      ],\n      \"description\": \"JSON-LD type of this object, e.g. precono:Diagnostics (expanding to https://precono.org/ns/0.3#Diagnostics). Accepted as a JSON-LD keyword.\"\n    },\n    \"@id\": {\n      \"type\": \"string\",\n      \"description\": \"JSON-LD node identifier (an IRI). Accepted as a JSON-LD keyword.\"\n    }\n  }\n}\n", "dictionary.json" => "{\n  \"$id\": \"https://precono.org/schema/0.3/dictionary.json\",\n  \"schema_version\": \"0.3.0\",\n  \"description\": \"Shared diagnostic-code dictionary. Each code is namespaced by the library that owns it; every profile's codes are views of this dictionary.\",\n  \"codes\": {\n    \"EXAMPLE_NOTICE\": {\n      \"source\": \"example\",\n      \"default_severity\": \"info\",\n      \"summary\": \"A generic informational diagnostic emitted by the example library.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"EXAMPLE_INPUT_INVALID\": {\n      \"source\": \"example\",\n      \"default_severity\": \"error\",\n      \"summary\": \"The example library rejected its input.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"ACME_PARSE_ERROR\": {\n      \"source\": \"acme\",\n      \"default_severity\": \"error\",\n      \"summary\": \"Acme could not parse the input record.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"ACME_FETCH_ERROR\": {\n      \"source\": \"acme\",\n      \"default_severity\": \"error\",\n      \"summary\": \"Acme could not fetch a record from a data source.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"ACME_SCHEMA_INVALID\": {\n      \"source\": \"acme\",\n      \"default_severity\": \"error\",\n      \"summary\": \"A record does not conform to its schema.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"ACME_ITEM_NOT_FOUND\": {\n      \"source\": \"acme\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"The requested record could not be found.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"ACME_DUPLICATE_ITEM\": {\n      \"source\": \"acme\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"More than one record matches the same identifier.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOBEX_DOCUMENT_NOT_FOUND\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"error\",\n      \"summary\": \"The requested document source file does not exist.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOBEX_COMPILE_ERROR\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"error\",\n      \"summary\": \"The document failed to compile.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOBEX_UNSUPPORTED_PROFILE\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"error\",\n      \"summary\": \"The requested document profile is not installed or not recognized.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOBEX_DEPRECATED_OPTION\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A configuration option is deprecated.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"DOC_MISSING_TITLE\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"error\",\n      \"summary\": \"The document is missing its title.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"DOC_XREF_UNRESOLVED\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A cross-reference target could not be resolved.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"DOC_INVALID_DATE\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A date value does not conform to the required date format.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"VALIDATE_XREF_UNRESOLVED\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"The structure validator found an unresolved cross-reference.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"VALIDATE_BIBDATA_MISSING\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"error\",\n      \"summary\": \"The document has no bibliographic metadata block.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"VALIDATE_DUPLICATE_ANCHOR\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"An element identifier is used more than once.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"TEMPLATE_HEADER_INVALID\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"error\",\n      \"summary\": \"The document header block is missing or malformed.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"TEMPLATE_NORMATIVE_REF_MISSING\": {\n      \"source\": \"globex\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A normative reference required by the template is missing.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"RELATON_PUBID\": {\n      \"source\": \"relaton\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A document identifier value could not be parsed as a Pubid identifier.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"RELATON_GB_ISOICS\": {\n      \"source\": \"relaton\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A GB CCS code has no entry in the ISO ICS list; its ICS description was not populated.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"PLURIMATH_DEPRECATION\": {\n      \"source\": \"plurimath\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A deprecated Plurimath feature or interface was used.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"PLURIMATH_SHAREABLE_METHOD_FALLBACK\": {\n      \"source\": \"plurimath\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A method's defining Proc could not be made Ractor-shareable; the method was defined for the main Ractor only.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"PLURIMATH_CLI_ERROR\": {\n      \"source\": \"plurimath\",\n      \"default_severity\": \"error\",\n      \"summary\": \"The Plurimath command line rejected the input or options.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"KALEIDL_UNREACHABLE_INSTANCE\": {\n      \"source\": \"kaleidl\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A profile instance is not reachable from the label style.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"KALEIDL_CONTEXT_WITHOUT_LABELLER\": {\n      \"source\": \"kaleidl\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A label context has no labeller.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"KALEIDL_LABELLER_WITHOUT_TEMPLATE\": {\n      \"source\": \"kaleidl\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A labeller has no label template.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"KALEIDL_DUPLICATE_LABELLER_ID\": {\n      \"source\": \"kaleidl\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"More than one labeller shares the same model id.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"KALEIDL_SEQUENCE_SHADOWS_BUILTIN\": {\n      \"source\": \"kaleidl\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A profile sequence shadows a built-in MN 112 sequence.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"KALEIDL_NO_PROFILE_ATTRIBUTE\": {\n      \"source\": \"kaleidl\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"The Asciidoctor document names no kaleidl-profile attribute; numbering is left to Asciidoctor.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"KALEIDL_PROFILE_INVALID\": {\n      \"source\": \"kaleidl\",\n      \"default_severity\": \"error\",\n      \"summary\": \"A profile could not be loaded or validated.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"KALEIDL_CLI_ERROR\": {\n      \"source\": \"kaleidl\",\n      \"default_severity\": \"error\",\n      \"summary\": \"The kaleidl command line rejected the request.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOSSARIST_FILE_UNPARSEABLE\": {\n      \"source\": \"glossarist\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A concept file could not be parsed and was skipped while loading the dataset.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOSSARIST_DUPLICATE_GROUPED_FILE\": {\n      \"source\": \"glossarist\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A grouped concepts file duplicates split concept/ + localized_concept/ entries and was ignored.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOSSARIST_DEPRECATED_XREF\": {\n      \"source\": \"glossarist\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"The legacy <<target>> cross-reference syntax was used instead of a {{...}} mention.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOSSARIST_DEPRECATED_CONSTANT\": {\n      \"source\": \"glossarist\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A deprecated Glossarist constant name was referenced.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOSSARIST_DEPRECATED_CLASS\": {\n      \"source\": \"glossarist\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A deprecated Glossarist class was instantiated.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOSSARIST_UNKNOWN_COMPILED_FORMAT\": {\n      \"source\": \"glossarist\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A requested compiled format is unknown and was skipped when packaging a .gcr archive.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"GLOSSARIST_STS_NO_ISO_META\": {\n      \"source\": \"glossarist\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"An STS document's front carries no iso-meta; source_ref is unavailable for its terms.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"LUTAML_DEPRECATION\": {\n      \"source\": \"lutaml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A deprecated LutaML API or option was used.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"LUTAML_WARNING\": {\n      \"source\": \"lutaml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A LutaML warning emitted through the library logger or a generic warning site.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"LUTAML_AMBIGUOUS_MAPPING\": {\n      \"source\": \"lutaml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"An attribute alias, attribute, or mapping rule is ambiguous; no value is bound.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"LUTAML_PARSE_WARNING\": {\n      \"source\": \"lutaml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"Part of an input stream could not be parsed and was skipped.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"LUTAML_NATIVE_FALLBACK\": {\n      \"source\": \"lutaml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"The native emission or key-value lane fell back to the Ruby/DOM lane.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"LUTAML_STORE_WARNING\": {\n      \"source\": \"lutaml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A store or package transport operation reported a non-fatal error.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"LUTAML_SCHEMA_WARNING\": {\n      \"source\": \"lutaml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"An XSD schema assembly or validation warning.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"LUTAML_REGISTRATION_WARNING\": {\n      \"source\": \"lutaml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A format or type registration was repeated or overwritten.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"MOXML_ADAPTER_DEPRECATED\": {\n      \"source\": \"moxml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A deprecated adapter was selected; guidance points at the governed adapter matrix.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"MOXML_ADAPTER_FALLBACK\": {\n      \"source\": \"moxml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"The preferred leptris adapter is installed but unusable, so another adapter handles the operation.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"MOXML_ENTITY_LOAD_NOOP\": {\n      \"source\": \"moxml\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"EntityRegistry#load_html5/load_mathml/load_iso/load_all is a no-op because every entity set loads during initialize.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"PUBID_VOLUME_MISMATCH\": {\n      \"source\": \"pubid\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"The OIML Bulletin citation volume (roman numeral) disagrees with the volume implied by the article_id year.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    },\n    \"PUBID_EXPORT_WARNING\": {\n      \"source\": \"pubid\",\n      \"default_severity\": \"warning\",\n      \"summary\": \"A flavor failed to export and was skipped.\",\n      \"doc_url\": \"https://www.precono.org/docs/\"\n    }\n  }\n}\n", "dictionary.schema.json" => "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"https://precono.org/schema/0.3/dictionary.schema.json\",\n  \"title\": \"Precono shared dictionary\",\n  \"description\": \"Metaschema for the shared diagnostic-code dictionary: every code namespaced to the library that owns it.\",\n  \"type\": \"object\",\n  \"required\": [\n    \"schema_version\",\n    \"codes\"\n  ],\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"$id\": {\n      \"type\": \"string\"\n    },\n    \"schema_version\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"\n    },\n    \"description\": {\n      \"type\": \"string\"\n    },\n    \"codes\": {\n      \"type\": \"object\",\n      \"additionalProperties\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"source\",\n          \"summary\"\n        ],\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"source\": {\n            \"type\": \"string\",\n            \"pattern\": \"^[a-z][a-z0-9_]*$\",\n            \"description\": \"Library that owns the code.\"\n          },\n          \"default_severity\": {\n            \"enum\": [\n              \"error\",\n              \"warning\",\n              \"info\",\n              \"hint\"\n            ],\n            \"description\": \"Advisory default severity for this code.\"\n          },\n          \"summary\": {\n            \"type\": \"string\",\n            \"minLength\": 1,\n            \"description\": \"One-line description of the code.\"\n          },\n          \"doc_url\": {\n            \"type\": \"string\",\n            \"pattern\": \"^https?://\",\n            \"description\": \"Optional link to the library's documentation for this code.\"\n          },\n          \"deprecated\": {\n            \"type\": \"boolean\",\n            \"description\": \"Marks the code as deprecated.\"\n          },\n          \"replacement\": {\n            \"type\": \"string\",\n            \"pattern\": \"^[A-Z][A-Z0-9_]*$\",\n            \"description\": \"Code to use instead of this deprecated code.\"\n          },\n          \"aliases\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"string\",\n              \"pattern\": \"^[A-Z][A-Z0-9_]*$\"\n            },\n            \"description\": \"Former codes accepted as aliases of this code.\"\n          }\n        }\n      }\n    }\n  }\n}\n", "enums.json" => "{\n  \"$id\": \"https://precono.org/schema/0.3/enums.json\",\n  \"schema_version\": \"0.3.0\",\n  \"description\": \"Shared vocabularies for Precono message objects. The values here are the single source of truth; every runtime exposes and validates these sets.\",\n  \"enums\": {\n    \"severity\": {\n      \"description\": \"Severity of a Diagnostic.\",\n      \"values\": [\n        \"error\",\n        \"warning\",\n        \"info\",\n        \"hint\"\n      ]\n    },\n    \"level\": {\n      \"description\": \"Level of a LogEvent and minimum emitted level of a Channel.\",\n      \"values\": [\n        \"trace\",\n        \"debug\",\n        \"info\",\n        \"warn\",\n        \"error\",\n        \"fatal\"\n      ]\n    },\n    \"status\": {\n      \"description\": \"Lifecycle status of a Diagnostic.\",\n      \"values\": [\n        \"open\",\n        \"resolved\",\n        \"suppressed\"\n      ]\n    },\n    \"classification\": {\n      \"description\": \"Data classification label of a message, channel, attribute or extension declaration. Ordered least to most restrictive: public < internal < private < secret (most restrictive wins).\",\n      \"values\": [\n        \"public\",\n        \"internal\",\n        \"private\",\n        \"secret\"\n      ]\n    },\n    \"applicability\": {\n      \"description\": \"Applicability of a machine-applicable fix: safe (always correct), unsafe (needs review) or manual (no automated edit).\",\n      \"values\": [\n        \"safe\",\n        \"unsafe\",\n        \"manual\"\n      ]\n    }\n  }\n}\n", "location.schema.json" => "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"https://precono.org/schema/0.3/location.schema.json\",\n  \"title\": \"Precono Location\",\n  \"description\": \"An abstract, platform-neutral locator for a diagnostic or event. Any subset of the generic locating facets may be present, at least one (minProperties: 1): artifact, range, pointer/pointer_scheme, symbol and context. Unknown (profile-declared) extension attributes are preserved and keyed as '<profile>.<attribute>' (e.g. 'metanorma.element_id').\",\n  \"type\": \"object\",\n  \"minProperties\": 1,\n  \"additionalProperties\": true,\n  \"properties\": {\n    \"artifact\": {\n      \"type\": \"string\",\n      \"format\": \"uri-reference\",\n      \"description\": \"RFC 3986 URI reference identifying the unit being analyzed, e.g. file:///C:/work/doc.adoc, file:///home/user/doc.adoc, https://example.org/doc.html, urn:uuid:..., or a relative reference such as sources/doc.adoc. A URI, never a bare OS path.\"\n    },\n    \"range\": {\n      \"type\": \"object\",\n      \"description\": \"Half-open range between two positions in the artifact's text: start is inclusive, end is exclusive.\",\n      \"required\": [\"start\", \"end\"],\n      \"additionalProperties\": true,\n      \"properties\": {\n        \"start\": { \"$ref\": \"#/$defs/position\" },\n        \"end\": { \"$ref\": \"#/$defs/position\" }\n      }\n    },\n    \"pointer\": {\n      \"type\": \"string\",\n      \"description\": \"Structural pointer or selector within the artifact, interpreted according to pointer_scheme, e.g. /glossary/title (json-pointer) or clause-5 (element-id).\"\n    },\n    \"pointer_scheme\": {\n      \"type\": \"string\",\n      \"description\": \"Name of the scheme that gives pointer its meaning. Recommended values: json-pointer, jsonpath, xpath, css-selector, element-id, symbol, uri-fragment; open for profile schemes.\"\n    },\n    \"symbol\": {\n      \"type\": \"string\",\n      \"description\": \"Symbolic name the message applies to: a function, rule, type or concept.\"\n    },\n    \"context\": {\n      \"type\": \"string\",\n      \"description\": \"Optional text snippet around the location.\"\n    },\n    \"@context\": {\n      \"type\": [\"string\", \"object\", \"array\"],\n      \"description\": \"JSON-LD context: a URI reference, an inline context object, or an array of contexts (e.g. https://precono.org/ns/0.3/context.jsonld). Accepted as a JSON-LD keyword.\"\n    },\n    \"@type\": {\n      \"type\": [\"string\", \"array\"],\n      \"description\": \"JSON-LD type of this object, e.g. precono:Location (expanding to https://precono.org/ns/0.3#Location). Accepted as a JSON-LD keyword.\"\n    },\n    \"@id\": {\n      \"type\": \"string\",\n      \"description\": \"JSON-LD node identifier (an IRI). Accepted as a JSON-LD keyword.\"\n    }\n  },\n  \"$defs\": {\n    \"position\": {\n      \"type\": \"object\",\n      \"description\": \"A point in the artifact's text. At least one coordinate must be present. offset is a 0-based Unicode scalar-value offset; line and column are 1-based and counted in Unicode scalar values; the newline is LF (CRLF and CR are normalised to LF).\",\n      \"minProperties\": 1,\n      \"additionalProperties\": true,\n      \"properties\": {\n        \"offset\": {\n          \"type\": \"integer\",\n          \"minimum\": 0,\n          \"description\": \"0-based offset from the start of the artifact's text, in Unicode scalar values (not UTF-16 code units, not UTF-8 bytes).\"\n        },\n        \"line\": {\n          \"type\": \"integer\",\n          \"minimum\": 1,\n          \"description\": \"1-based line number; newline is LF (CRLF and CR normalised to LF).\"\n        },\n        \"column\": {\n          \"type\": \"integer\",\n          \"minimum\": 1,\n          \"description\": \"1-based column number, counted in Unicode scalar values from the start of the line.\"\n        }\n      }\n    }\n  }\n}\n", "log_event.schema.json" => "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"https://precono.org/schema/0.3/log_event.schema.json\",\n  \"title\": \"Precono LogEvent\",\n  \"description\": \"A telemetry event emitted on a Precono channel.\",\n  \"type\": \"object\",\n  \"required\": [\n    \"timestamp\",\n    \"channel\",\n    \"level\"\n  ],\n  \"additionalProperties\": true,\n  \"properties\": {\n    \"schema_version\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\",\n      \"default\": \"0.3.0\",\n      \"description\": \"SemVer of the Precono schema this event conforms to. Optional on input; runtimes materialise the default.\"\n    },\n    \"timestamp\": {\n      \"type\": \"string\",\n      \"format\": \"date-time\",\n      \"description\": \"RFC 3339 timestamp with an offset, e.g. 2026-12-29T02:00:00Z or 2026-12-29T10:00:00+08:00.\"\n    },\n    \"channel\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[a-z][a-z0-9_]*(\\\\.[a-z][a-z0-9_]*)+$\",\n      \"description\": \"Dot-namespaced channel name, e.g. acme.parse.\"\n    },\n    \"level\": {\n      \"enum\": [\n        \"trace\",\n        \"debug\",\n        \"info\",\n        \"warn\",\n        \"error\",\n        \"fatal\"\n      ],\n      \"description\": \"Level of this event.\"\n    },\n    \"message\": {\n      \"type\": \"string\",\n      \"description\": \"Human-readable event text.\"\n    },\n    \"attributes\": {\n      \"type\": \"object\",\n      \"additionalProperties\": true,\n      \"description\": \"Structured event attributes.\"\n    },\n    \"correlation_id\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"description\": \"Opaque identifier shared by diagnostics and log events from one operation.\"\n    },\n    \"classification\": {\n      \"enum\": [\n        \"public\",\n        \"internal\",\n        \"private\",\n        \"secret\"\n      ],\n      \"description\": \"Data classification label of the event.\"\n    },\n    \"unmapped\": {\n      \"type\": \"object\",\n      \"additionalProperties\": true,\n      \"description\": \"Unknown fields preserved verbatim from a newer emitter. Runtimes merge parsed unknown top-level fields into this map and write its entries back as top-level fields on serialization.\"\n    },\n    \"@context\": {\n      \"type\": [\n        \"string\",\n        \"object\",\n        \"array\"\n      ],\n      \"description\": \"JSON-LD context: a URI reference, an inline context object, or an array of contexts (e.g. https://precono.org/ns/0.3/context.jsonld). Accepted as a JSON-LD keyword.\"\n    },\n    \"@type\": {\n      \"type\": [\n        \"string\",\n        \"array\"\n      ],\n      \"description\": \"JSON-LD type of this object, e.g. precono:LogEvent (expanding to https://precono.org/ns/0.3#LogEvent). Accepted as a JSON-LD keyword.\"\n    },\n    \"@id\": {\n      \"type\": \"string\",\n      \"description\": \"JSON-LD node identifier (an IRI). Accepted as a JSON-LD keyword.\"\n    }\n  }\n}\n", "policy.schema.json" => "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"https://precono.org/schema/0.3/policy.schema.json\",\n  \"title\": \"Precono Policy\",\n  \"description\": \"A portable, model-aware policy document: filter levels, routing to sinks, CI severity escalation, expiring suppressions, deterministic sampling and a per-run budget.\",\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"schema_version\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\",\n      \"default\": \"0.3.0\",\n      \"description\": \"SemVer of the Precono schema this policy conforms to.\"\n    },\n    \"filter\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"description\": \"Comma-separated selector=level filter rules, e.g. relaton.*=warn,metanorma.compile=debug.\"\n    },\n    \"routing\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"description\": \"Comma-separated selector=>sink routing rules, e.g. metanorma.validate=>sarif://,*=otlp://.\"\n    },\n    \"escalations\": {\n      \"type\": \"array\",\n      \"description\": \"Severity escalations in strict runs (e.g. promote warnings to errors in CI).\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"required\": [\n          \"selector\",\n          \"severity\"\n        ],\n        \"properties\": {\n          \"selector\": {\n            \"type\": \"string\",\n            \"minLength\": 1,\n            \"description\": \"Selector the escalation applies to.\"\n          },\n          \"severity\": {\n            \"enum\": [\n              \"error\",\n              \"warning\",\n              \"info\",\n              \"hint\"\n            ],\n            \"description\": \"Severity to escalate to.\"\n          }\n        }\n      }\n    },\n    \"suppressions\": {\n      \"type\": \"array\",\n      \"description\": \"Suppression rules carrying an owner and an expiry.\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"required\": [\n          \"selector\",\n          \"owner\",\n          \"expires\"\n        ],\n        \"properties\": {\n          \"selector\": {\n            \"type\": \"string\",\n            \"minLength\": 1,\n            \"description\": \"Selector the suppression applies to.\"\n          },\n          \"owner\": {\n            \"type\": \"string\",\n            \"minLength\": 1,\n            \"description\": \"Who owns the suppression.\"\n          },\n          \"expires\": {\n            \"type\": \"string\",\n            \"format\": \"date-time\",\n            \"description\": \"RFC 3339 timestamp when the suppression expires.\"\n          },\n          \"reason\": {\n            \"type\": \"string\",\n            \"description\": \"Why the suppression exists.\"\n          }\n        }\n      }\n    },\n    \"sampling\": {\n      \"type\": \"object\",\n      \"additionalProperties\": false,\n      \"required\": [\n        \"rate\"\n      ],\n      \"description\": \"Deterministic sampling of emitted messages.\",\n      \"properties\": {\n        \"rate\": {\n          \"type\": \"number\",\n          \"minimum\": 0,\n          \"maximum\": 1,\n          \"description\": \"Fraction of messages to sample, in [0, 1].\"\n        }\n      }\n    },\n    \"budget\": {\n      \"type\": \"object\",\n      \"additionalProperties\": false,\n      \"required\": [\n        \"max\"\n      ],\n      \"description\": \"Maximum number of messages emitted per run.\",\n      \"properties\": {\n        \"max\": {\n          \"type\": \"integer\",\n          \"minimum\": 0,\n          \"description\": \"Maximum emitted message count.\"\n        }\n      }\n    }\n  }\n}\n", "profile.schema.json" => "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"https://precono.org/schema/0.3/profile.schema.json\",\n  \"title\": \"Precono profile fragment\",\n  \"description\": \"Metaschema for a per-library profile fragment: the library's source value, diagnostic-code dictionary entries, namespaced extension declarations, declared channels, and its JSON-LD context fragment.\",\n  \"type\": \"object\",\n  \"required\": [\n    \"profile\",\n    \"source\",\n    \"schema_version\"\n  ],\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"profile\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[a-z][a-z0-9_]*$\",\n      \"description\": \"Profile name (same namespace as the source value).\"\n    },\n    \"profile_version\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\",\n      \"description\": \"SemVer of this profile fragment. Defaults to 0.3.0.\"\n    },\n    \"schema_version\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\",\n      \"description\": \"SemVer of the Precono schema this profile targets.\"\n    },\n    \"source\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[a-z][a-z0-9_]*$\",\n      \"description\": \"Source value carried in Diagnostic.source and Channel.source for this library.\"\n    },\n    \"description\": {\n      \"type\": \"string\",\n      \"description\": \"Human-readable description of the profile.\"\n    },\n    \"code_prefixes\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\",\n        \"pattern\": \"^[A-Z][A-Z0-9_]*_$\"\n      },\n      \"description\": \"Diagnostic-code namespace prefixes owned by this profile. The implicit default is SOURCE.upcase followed by '_'.\"\n    },\n    \"codes\": {\n      \"type\": \"object\",\n      \"additionalProperties\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"source\",\n          \"summary\"\n        ],\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"source\": {\n            \"type\": \"string\",\n            \"pattern\": \"^[a-z][a-z0-9_]*$\"\n          },\n          \"default_severity\": {\n            \"enum\": [\n              \"error\",\n              \"warning\",\n              \"info\",\n              \"hint\"\n            ]\n          },\n          \"summary\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"doc_url\": {\n            \"type\": \"string\",\n            \"pattern\": \"^https?://\"\n          },\n          \"deprecated\": {\n            \"type\": \"boolean\",\n            \"description\": \"Marks the code as deprecated; keep emitting and accepting it for at least one minor cycle.\"\n          },\n          \"replacement\": {\n            \"type\": \"string\",\n            \"pattern\": \"^[A-Z][A-Z0-9_]*$\",\n            \"description\": \"Code to use instead of this deprecated code.\"\n          },\n          \"aliases\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"string\",\n              \"pattern\": \"^[A-Z][A-Z0-9_]*$\"\n            },\n            \"description\": \"Former codes accepted as aliases of this code.\"\n          }\n        }\n      },\n      \"description\": \"Diagnostic-code dictionary entries owned by this profile.\"\n    },\n    \"extensions\": {\n      \"type\": \"object\",\n      \"additionalProperties\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"type\"\n        ],\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"type\": {\n            \"enum\": [\n              \"string\",\n              \"integer\",\n              \"number\",\n              \"boolean\",\n              \"object\",\n              \"array\"\n            ]\n          },\n          \"description\": {\n            \"type\": \"string\"\n          },\n          \"applies_to\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"enum\": [\n                \"Diagnostic\",\n                \"LogEvent\",\n                \"Channel\",\n                \"Location\"\n              ]\n            }\n          },\n          \"classification\": {\n            \"enum\": [\n              \"public\",\n              \"internal\",\n              \"private\",\n              \"secret\"\n            ],\n            \"description\": \"Data classification label of values of this extension attribute.\"\n          }\n        }\n      },\n      \"description\": \"Extension attributes carried in Diagnostic.metadata, LogEvent attributes, and unknown fields of a Location, keyed as '<profile>.<attribute>'.\"\n    },\n    \"channels\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"name\",\n          \"level\",\n          \"source\"\n        ],\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"name\": {\n            \"type\": \"string\",\n            \"pattern\": \"^[a-z][a-z0-9_]*(\\\\.[a-z][a-z0-9_]*)+$\"\n          },\n          \"level\": {\n            \"enum\": [\n              \"trace\",\n              \"debug\",\n              \"info\",\n              \"warn\",\n              \"error\",\n              \"fatal\"\n            ]\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"pattern\": \"^[a-z][a-z0-9_]*$\"\n          },\n          \"description\": {\n            \"type\": \"string\"\n          },\n          \"classification\": {\n            \"enum\": [\n              \"public\",\n              \"internal\",\n              \"private\",\n              \"secret\"\n            ],\n            \"description\": \"Data classification label of the channel.\"\n          }\n        }\n      },\n      \"description\": \"Channels declared by this profile.\"\n    },\n    \"context\": {\n      \"type\": \"object\",\n      \"additionalProperties\": true,\n      \"description\": \"JSON-LD context fragment contributed by this profile for its namespaced extension attributes (a JSON-LD local context map, e.g. {\\\"acme.record_id\\\": \\\"https://example.org/ns/acme#record_id\\\"}). It is merged into a message @context alongside https://precono.org/ns/0.3/context.jsonld.\"\n    },\n    \"signature\": {\n      \"type\": \"object\",\n      \"additionalProperties\": false,\n      \"required\": [\n        \"algorithm\",\n        \"keyid\",\n        \"value\"\n      ],\n      \"description\": \"Detached signature over the SHA-256 digest of the RFC 8785 canonical JSON of this profile with the signature member removed (see profiles/README.md).\",\n      \"properties\": {\n        \"algorithm\": {\n          \"enum\": [\n            \"ed25519\"\n          ],\n          \"description\": \"Signature algorithm.\"\n        },\n        \"keyid\": {\n          \"type\": \"string\",\n          \"minLength\": 1,\n          \"description\": \"Key identifier of the signing key.\"\n        },\n        \"value\": {\n          \"type\": \"string\",\n          \"minLength\": 1,\n          \"description\": \"Base64-encoded signature bytes.\"\n        }\n      }\n    }\n  }\n}\n", "provenance.schema.json" => "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"https://precono.org/schema/0.3/provenance.schema.json\",\n  \"title\": \"Precono Provenance\",\n  \"description\": \"Provenance of a diagnostic set: the producing tool, the schema version it targets and the digest of its input.\",\n  \"type\": \"object\",\n  \"additionalProperties\": true,\n  \"required\": [\n    \"tool\",\n    \"schema_version\",\n    \"input_digest\"\n  ],\n  \"properties\": {\n    \"tool\": {\n      \"type\": \"object\",\n      \"additionalProperties\": true,\n      \"required\": [\n        \"name\"\n      ],\n      \"description\": \"The tool that produced the diagnostics: name and optional version.\",\n      \"properties\": {\n        \"name\": {\n          \"type\": \"string\",\n          \"minLength\": 1,\n          \"description\": \"Name of the producing tool.\"\n        },\n        \"version\": {\n          \"type\": \"string\",\n          \"description\": \"Version of the producing tool.\"\n        }\n      }\n    },\n    \"schema_version\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\",\n      \"description\": \"SemVer of the Precono schema the produced messages target.\"\n    },\n    \"input_digest\": {\n      \"type\": \"object\",\n      \"additionalProperties\": false,\n      \"required\": [\n        \"algorithm\",\n        \"value\"\n      ],\n      \"description\": \"Digest of the input the diagnostics were produced from.\",\n      \"properties\": {\n        \"algorithm\": {\n          \"enum\": [\n            \"sha256\"\n          ],\n          \"description\": \"Digest algorithm.\"\n        },\n        \"value\": {\n          \"type\": \"string\",\n          \"pattern\": \"^[0-9a-f]{64}$\",\n          \"description\": \"Lowercase hex digest.\"\n        }\n      }\n    },\n    \"correlation_id\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"description\": \"Opaque identifier shared by all messages of this operation.\"\n    },\n    \"produced_at\": {\n      \"type\": \"string\",\n      \"format\": \"date-time\",\n      \"description\": \"RFC 3339 timestamp with an offset.\"\n    }\n  }\n}\n", "stream_envelope.schema.json" => "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"https://precono.org/schema/0.3/stream_envelope.schema.json\",\n  \"title\": \"Precono StreamEnvelope\",\n  \"description\": \"One record of a Precono JSONL stream: stream position, process and correlation metadata around a message (Diagnostic, Channel, LogEvent or Diagnostics).\",\n  \"type\": \"object\",\n  \"additionalProperties\": true,\n  \"required\": [\n    \"message\"\n  ],\n  \"properties\": {\n    \"schema_version\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\",\n      \"default\": \"0.3.0\",\n      \"description\": \"SemVer of the Precono schema this envelope conforms to. Optional on input; runtimes materialise the default.\"\n    },\n    \"seq\": {\n      \"type\": \"integer\",\n      \"minimum\": 0,\n      \"description\": \"0-based sequence number of this record in the stream.\"\n    },\n    \"timestamp\": {\n      \"type\": \"string\",\n      \"format\": \"date-time\",\n      \"description\": \"RFC 3339 timestamp with an offset, e.g. 2026-12-29T02:00:00Z.\"\n    },\n    \"correlation_id\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"description\": \"Opaque identifier shared by all records of one operation.\"\n    },\n    \"process\": {\n      \"type\": \"object\",\n      \"additionalProperties\": true,\n      \"description\": \"Process that emitted the record.\",\n      \"properties\": {\n        \"pid\": {\n          \"type\": \"integer\",\n          \"minimum\": 0,\n          \"description\": \"Process id.\"\n        },\n        \"runtime\": {\n          \"type\": \"string\",\n          \"description\": \"Runtime name, e.g. ruby, rust, python, node.\"\n        },\n        \"command\": {\n          \"type\": \"string\",\n          \"description\": \"Command line of the emitting process.\"\n        }\n      }\n    },\n    \"message\": {\n      \"type\": \"object\",\n      \"description\": \"The wrapped message: a Diagnostic, Channel, LogEvent or Diagnostics object.\"\n    },\n    \"unmapped\": {\n      \"type\": \"object\",\n      \"additionalProperties\": true,\n      \"description\": \"Unknown fields preserved verbatim from a newer emitter. Runtimes merge parsed unknown top-level fields into this map and write its entries back as top-level fields on serialization.\"\n    },\n    \"@context\": {\n      \"type\": [\n        \"string\",\n        \"object\",\n        \"array\"\n      ],\n      \"description\": \"JSON-LD context: a URI reference, an inline context object, or an array of contexts (e.g. https://precono.org/ns/0.3/context.jsonld). Accepted as a JSON-LD keyword.\"\n    },\n    \"@type\": {\n      \"type\": [\n        \"string\",\n        \"array\"\n      ],\n      \"description\": \"JSON-LD type of this object, e.g. precono:StreamEnvelope (expanding to https://precono.org/ns/0.3#StreamEnvelope). Accepted as a JSON-LD keyword.\"\n    },\n    \"@id\": {\n      \"type\": \"string\",\n      \"description\": \"JSON-LD node identifier (an IRI). Accepted as a JSON-LD keyword.\"\n    }\n  }\n}\n", "manifest.json" => "{\n  \"name\": \"precono\",\n  \"schema_version\": \"0.3.0\",\n  \"json_schema_draft\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"schemas\": {\n    \"diagnostic\": \"schema/diagnostic.schema.json\",\n    \"location\": \"schema/location.schema.json\",\n    \"channel\": \"schema/channel.schema.json\",\n    \"log_event\": \"schema/log_event.schema.json\",\n    \"diagnostics\": \"schema/diagnostics.schema.json\",\n    \"profile\": \"schema/profile.schema.json\",\n    \"dictionary\": \"schema/dictionary.schema.json\",\n    \"provenance\": \"schema/provenance.schema.json\",\n    \"stream_envelope\": \"schema/stream_envelope.schema.json\",\n    \"policy\": \"schema/policy.schema.json\"\n  },\n  \"vocabulary\": {\n    \"namespace\": \"https://precono.org/ns/0.3#\",\n    \"context\": \"vocabulary/context.jsonld\",\n    \"ontology\": \"vocabulary/ontology.jsonld\",\n    \"ontology_turtle\": \"vocabulary/ontology.ttl\",\n    \"enums\": \"schema/enums.json\",\n    \"dictionary\": \"schema/dictionary.json\"\n  },\n  \"profiles\": [\n    \"profiles/example.json\",\n    \"profiles/globex.json\",\n    \"profiles/acme.json\",\n    \"profiles/relaton.json\",\n    \"profiles/metanorma.json\",\n    \"profiles/plurimath.json\",\n    \"profiles/kaleidl.json\",\n    \"profiles/glossarist.json\",\n    \"profiles/lutaml.json\",\n    \"profiles/moxml.json\",\n    \"profiles/pubid.json\"\n  ]\n}\n" }
+  end
+end
+
+module Precono
+  # A policy selector: dot-separated segments, each `*` or a literal matching
+  # [A-Za-z_][A-Za-z0-9_]*. Matches a dot-separated name when the selector has
+  # no more segments than the name and each segment is `*` or equals the name
+  # segment at that position.
+  class Selector
+    LITERAL: ::Regexp
+
+    GRAMMAR: ::Regexp
+
+    def self.parse: (untyped expression) -> untyped
+
+    def self.valid?: (untyped expression) -> untyped
+
+    def initialize: (segments: untyped) -> void
+
+    def segment_count: () -> untyped
+
+    def match_name?: (untyped name) -> (false | untyped)
+
+    def match_any?: (untyped names) -> untyped
+
+    def to_s: () -> untyped
+  end
+end
+
+module Precono
+  # Stream helpers: encode/decode JSONL stream envelopes and discover sinks
+  # and correlation ids from the environment.
+  module Stream
+    # Encode messages as LF-terminated canonical JSONL stream envelopes.
+    def self?.encode: (untyped messages, ?process: untyped?, ?correlation_id: untyped?, ?timestamp: untyped?, ?start_seq: ::Integer) -> untyped
+
+    # Decode JSONL stream envelopes; blank lines are ignored and each line is
+    # validated and parsed into a StreamEnvelope.
+    def self?.decode: (untyped jsonl) -> untyped
+
+    # The configured sink URI from the environment.
+    def self?.sink_from_env: (untyped env) -> (untyped | "jsonl://stdout")
+
+    # The configured correlation id from the environment, or the W3C
+    # traceparent trace-id when present.
+    def self?.correlation_id_from_env: (untyped env) -> (untyped | nil)
+
+    def self?.present_string?: (untyped value) -> untyped
+
+    def self?.normalize_message: (untyped message) -> untyped
+  end
+end
+
+module Precono
+  # One record of a Precono JSONL stream: stream position, process and
+  # correlation metadata around a message (Diagnostic, Channel, LogEvent or
+  # Diagnostics). Parsing materialises the schema_version default and parses
+  # +message+ into its model type.
+  class StreamEnvelope
+    KNOWN_KEYS: ::Array["schema_version" | "seq" | "timestamp" | "correlation_id" | "process" | "message" | "@context" | "@type" | "@id" | "unmapped"]
+
+    def initialize: (message: untyped, ?schema_version: untyped, ?seq: untyped?, ?timestamp: untyped?, ?correlation_id: untyped?, ?process: untyped?, ?jsonld_context: untyped?, ?jsonld_type: untyped?, ?jsonld_id: untyped?, ?unmapped: untyped?) -> void
+
+    def self.from_hash: (untyped hash) -> untyped
+
+    def self.from_json: (untyped json) -> untyped
+
+    def to_h: () -> untyped
+
+    def to_json: (*untyped _args) -> untyped
+
+    private
+
+    def normalize_message: (untyped message) -> untyped
+  end
+end
+
+module Precono
+  # Raised when a Diagnostic / Location / Channel / LogEvent / Diagnostics
+  # fails validation. Carries the full list of violations.
+  class ValidationError < StandardError
+    @violations: untyped
+
+    attr_reader violations: untyped
+
+    def initialize: (untyped violations) -> void
+  end
+end
+
+module Precono
+  # Schema-driven validator for the Precono JSON Schema subset (type, required,
+  # properties, additionalProperties, items, enum, pattern, minLength, minimum,
+  # maximum, minProperties, format date-time, $ref), plus the profile lint
+  # rules and profile-registry checks.
+  class Validator
+    DATE_TIME: ::Regexp
+
+    EXTENSION_KEY: ::Regexp
+
+    def self.stringify_keys: (untyped hash) -> untyped
+
+    # Validate a JSON-shaped hash against the schema for +target+.
+    def validate: (untyped target, untyped input) -> untyped
+
+    # Validate a profile fragment: metaschema plus namespace ownership lint.
+    def validate_profile: (untyped profile) -> (::Array[untyped] | untyped)
+
+    # Validate a message against a list of registered profile fragments.
+    def validate_with_registry: (untyped target, untyped input, untyped profiles, ?strict: bool) -> untyped
+
+    # A stream envelope's message is validated against the message target
+    # detected by dispatch; errors are reported under /message.
+    def stream_message_errors: (untyped input) -> (::Array[untyped] | untyped)
+
+    # Validate +value+ against a JSON Schema node. Returns an array of
+    # Precono::Violation.
+    def validate_schema: (untyped schema, untyped value, ?::String pointer, ?untyped? root) -> (::Array[untyped] | untyped)
+
+    # Namespace ownership lint rules applied to a profile fragment on top of
+    # its metaschema validation.
+    def profile_lint: (untyped profile) -> untyped
+
+    private
+
+    def resolve_fragment: (untyped root, untyped ref) -> untyped
+
+    def violation: (untyped pointer, untyped keyword) -> untyped
+
+    def validate_object: (untyped schema, untyped value, untyped pointer, ?untyped? root) -> untyped
+
+    def type_matches?: (untyped type, untyped value) -> untyped
+
+    def registry_errors: (untyped target, untyped input, untyped profiles, ?bool strict) -> untyped
+
+    # Strict registry mode: a diagnostic code must be declared by the source's
+    # profile code dictionary (or be an alias of a declared code), and a code
+    # resolving to a deprecated entry is flagged.
+    def strict_code_errors: (untyped profile, untyped code) -> ::Array[untyped]
+
+    def extension_errors: (untyped fields, untyped pointer, untyped extensions) -> untyped
+  end
+end
+
+module Precono
+  VERSION: "0.1.7"
+end
+
+module Precono
+  # One validation problem: a JSON Pointer into the validated input and the
+  # keyword that failed.
+  class Violation
+    def initialize: (pointer: untyped, keyword: untyped, ?message: untyped?) -> void
+
+    def to_h: () -> untyped
+  end
+end

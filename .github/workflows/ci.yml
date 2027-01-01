@@ -47,6 +47,19 @@ jobs:
       - name: RuboCop Lint
         run: bundle exec rubocop --only Lint lib spec
 
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - name: Validate RBS signatures
+        run: bundle exec rbs -I sig validate
+
   package:
     runs-on: ubuntu-latest
     steps:
@@ -67,6 +80,7 @@ jobs:
             abort "unexpected native extensions" unless spec.extensions.empty?
             abort "unexpected runtime dependencies" unless spec.runtime_dependencies.empty?
             abort "schema missing from gem" unless spec.files.any? { |f| f.end_with?("precono-schema/schema/enums.json") }
+            abort "RBS signatures missing from gem" unless spec.files.include?("sig/precono.rbs")
             puts "#{spec.full_name}.gem: platform=#{spec.platform} extensions=#{spec.extensions.size} runtime_deps=#{spec.runtime_dependencies.size}"
           '
       - name: Install the built gem in a clean GEM_HOME and smoke-test it
