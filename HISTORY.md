@@ -1,5 +1,12 @@
 # History
 
+## 0.1.8 (2027-01-01)
+
+* Back validation, profile/registry checks and RFC 8785 canonical JSON with the
+  Magnus native extension (`ext/precono_native`, built from the Rust
+  `precono` crate); keep the pure-Ruby engine as a fallback and mark the
+  extension Ractor-safe.
+
 ## 0.1.7 (2026-12-31)
 
 * Embed the Precono schema documents in the gem so `require "precono"` never
