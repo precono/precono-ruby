@@ -1,5 +1,11 @@
 # History
 
+## 0.1.9 (2027-01-01)
+
+* Select the matching GNU Rust target automatically on MinGW Ruby installs,
+  installing the rustup target when missing, so Windows `gem install` works
+  with the default MSVC Rust toolchain as well as the GNU toolchain.
+
 ## 0.1.8 (2027-01-01)
 
 * Back validation, profile/registry checks and RFC 8785 canonical JSON with the
