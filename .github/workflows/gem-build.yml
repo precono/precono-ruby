@@ -1,0 +1,263 @@
+---
+name: Build gems
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main, "pkg/*"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  RB_SYS_VERSION: "0.9.130"
+
+jobs:
+  native:
+    name: Build native gem (${{ matrix.ruby-platform }})
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-platform:
+          - x86_64-linux-gnu
+          - aarch64-linux-gnu
+          - x86_64-linux-musl
+          - aarch64-linux-musl
+          - arm64-darwin
+          - x86_64-darwin
+          - x64-mingw-ucrt
+          - aarch64-mingw-ucrt
+        include:
+          - ruby-platform: x86_64-linux-gnu
+            image: rbsys/x86_64-linux:0.9.130
+          - ruby-platform: aarch64-linux-gnu
+            image: rbsys/aarch64-linux:0.9.130
+          - ruby-platform: x86_64-linux-musl
+            image: rbsys/x86_64-linux-musl:0.9.130
+          - ruby-platform: aarch64-linux-musl
+            image: rbsys/aarch64-linux-musl:0.9.130
+          - ruby-platform: arm64-darwin
+            image: rbsys/arm64-darwin:0.9.130
+          - ruby-platform: x86_64-darwin
+            image: rbsys/x86_64-darwin:0.9.130
+          - ruby-platform: x64-mingw-ucrt
+            image: rbsys/x64-mingw-ucrt:0.9.130
+          - ruby-platform: aarch64-mingw-ucrt
+            image: rbsys/aarch64-mingw-ucrt:0.9.130
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: "3.4"
+      - name: Install rb-sys-dock
+        run: gem install rb_sys -v "$RB_SYS_VERSION" --no-document
+      - name: Cross-build platform gem
+        env:
+          RCD_IMAGE: ${{ matrix.image }}
+          RUBY_CC_VERSION: "4.0.2:3.4.9:3.3.11:3.2.11:3.1.7"
+        run: |
+          rb-sys-dock --platform "${{ matrix.ruby-platform }}" --tag "$RB_SYS_VERSION" --build
+      - name: Assert the gem carries the compiled extension for every Ruby
+        run: ruby .github/scripts/assert_platform_gem.rb "pkg/precono-*-${{ matrix.ruby-platform }}.gem"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cross-gem-${{ matrix.ruby-platform }}
+          path: pkg/precono-*-${{ matrix.ruby-platform }}.gem
+          if-no-files-found: error
+
+  source:
+    name: Build source gem
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: "3.4"
+      - name: Build the pure-Ruby source gem
+        run: |
+          mkdir -p pkg
+          version="$(ruby -Ilib -rprecono/version -e 'print Precono::VERSION')"
+          gem build precono.gemspec --output "pkg/precono-${version}.gem"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cross-gem-any
+          path: pkg/precono-*.gem
+          if-no-files-found: error
+
+  smoke-linux:
+    name: Smoke test Linux x86_64
+    needs: native
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ["3.1", "4.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cross-gem-x86_64-linux-gnu
+          path: pkg/
+      - name: Install and test gem
+        run: |
+          gem install pkg/precono-*.gem --no-document
+          ruby .github/scripts/smoke_installed_gem.rb
+
+  smoke-linux-arm:
+    name: Smoke test Linux ARM64
+    needs: native
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ["3.4", "4.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cross-gem-aarch64-linux-gnu
+          path: pkg/
+      - name: Install and test gem
+        run: |
+          gem install pkg/precono-*.gem --no-document
+          ruby .github/scripts/smoke_installed_gem.rb
+
+  smoke-macos-arm:
+    name: Smoke test macOS ARM64
+    needs: native
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ["3.4", "4.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cross-gem-arm64-darwin
+          path: pkg/
+      - name: Install and test gem
+        run: |
+          gem install pkg/precono-*.gem --no-document
+          ruby .github/scripts/smoke_installed_gem.rb
+
+  smoke-macos-intel:
+    name: Smoke test macOS x86_64
+    needs: native
+    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ["3.4", "4.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cross-gem-x86_64-darwin
+          path: pkg/
+      - name: Install and test gem
+        run: |
+          gem install pkg/precono-*.gem --no-document
+          ruby .github/scripts/smoke_installed_gem.rb
+
+  smoke-windows:
+    name: Smoke test Windows x64
+    needs: native
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ["3.1", "4.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cross-gem-x64-mingw-ucrt
+          path: pkg/
+      - name: Install and test gem
+        shell: bash
+        run: |
+          gem install pkg/precono-*.gem --no-document
+          ruby .github/scripts/smoke_installed_gem.rb
+
+  smoke-windows-arm:
+    name: Smoke test Windows ARM64
+    needs: native
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: "3.4"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cross-gem-aarch64-mingw-ucrt
+          path: pkg/
+      - name: Install and test gem
+        shell: bash
+        run: |
+          gem install pkg/precono-*.gem --no-document
+          ruby .github/scripts/smoke_installed_gem.rb
+
+  smoke-linux-musl:
+    name: Smoke test Linux musl (${{ matrix.platform }})
+    needs: native
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x86_64-linux-musl
+            runner: ubuntu-latest
+            docker-platform: linux/amd64
+          - platform: aarch64-linux-musl
+            runner: ubuntu-24.04-arm
+            docker-platform: linux/arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cross-gem-${{ matrix.platform }}
+          path: pkg/
+      - name: Install and test gem in Alpine
+        run: |
+          docker run --rm --platform "${{ matrix.docker-platform }}" \
+            -v "$PWD":/work -w /work ruby:3.4-alpine \
+            sh -c 'gem install pkg/precono-*.gem --no-document && ruby .github/scripts/smoke_installed_gem.rb'
