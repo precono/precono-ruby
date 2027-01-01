@@ -2,12 +2,13 @@
 
 require_relative "spec_helper"
 
+FUZZ_SMOKE_SEED = 2_026_1230
+FUZZ_SMOKE_ALPHABET = "abcXYZ 0123_-.:/é😀\"\\\n\t\x01"
+
 RSpec.describe "malformed-input fuzz smoke tests" do
-  SEED = 2_026_1230
-  ALPHABET = "abcXYZ 0123_-.:/é😀\"\\\n\t\x01"
 
   def random_string(rng, max_len = 10)
-    Array.new(rng.rand(0..max_len)) { ALPHABET[rng.rand(ALPHABET.length)] }.join
+    Array.new(rng.rand(0..max_len)) { FUZZ_SMOKE_ALPHABET[rng.rand(FUZZ_SMOKE_ALPHABET.length)] }.join
   end
 
   def random_json(rng, depth = 0)
@@ -34,7 +35,7 @@ RSpec.describe "malformed-input fuzz smoke tests" do
   end
 
   it "validate never raises on random JSON" do
-    rng = Random.new(SEED)
+    rng = Random.new(FUZZ_SMOKE_SEED)
     150.times do
       value = random_json(rng)
       target = targets.sample(random: rng)
@@ -48,7 +49,7 @@ RSpec.describe "malformed-input fuzz smoke tests" do
   end
 
   it "model parsers raise only Precono::ValidationError on random mappings" do
-    rng = Random.new(SEED + 1)
+    rng = Random.new(FUZZ_SMOKE_SEED + 1)
     parsers = [Precono::Diagnostic, Precono::Channel, Precono::LogEvent, Precono::Diagnostics]
     150.times do
       value = random_json(rng)
@@ -74,7 +75,7 @@ RSpec.describe "malformed-input fuzz smoke tests" do
   end
 
   it "decode_stream rejects garbage without crashing" do
-    rng = Random.new(SEED + 2)
+    rng = Random.new(FUZZ_SMOKE_SEED + 2)
     60.times do
       text = random_string(rng, 30)
       begin
@@ -86,7 +87,7 @@ RSpec.describe "malformed-input fuzz smoke tests" do
   end
 
   it "policy parsers raise only Precono::ValidationError on garbage" do
-    rng = Random.new(SEED + 3)
+    rng = Random.new(FUZZ_SMOKE_SEED + 3)
     80.times do
       text = random_string(rng, 16)
       %i[parse_filter parse_routing].each do |parser|
@@ -103,7 +104,7 @@ RSpec.describe "malformed-input fuzz smoke tests" do
   end
 
   it "valid random diagnostics round-trip idempotently" do
-    rng = Random.new(SEED + 4)
+    rng = Random.new(FUZZ_SMOKE_SEED + 4)
     50.times do
       document = {
         "code" => "ACME_#{Array.new(6) { 'ABCDEFGHIJKLMNOPQRSTUVWXYZ_'[rng.rand(27)] }.join}",
@@ -118,7 +119,7 @@ RSpec.describe "malformed-input fuzz smoke tests" do
   end
 
   it "satisfies property invariants on random documents" do
-    rng = Random.new(SEED + 5)
+    rng = Random.new(FUZZ_SMOKE_SEED + 5)
     sources = { "a.txt" => "hello 😀 world" }
     80.times do
       value = random_json(rng)
