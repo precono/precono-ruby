@@ -50,6 +50,11 @@ end
 windows_include = precono_windows_include_dir
 if windows_include
   bindgen_args << "-I#{File.expand_path(windows_include).tr("\\", "/")}"
+  triple = ENV["MINGW_CHOST"]
+  if triple.nil? || triple.empty?
+    triple = RbConfig::CONFIG["host_cpu"].to_s =~ /arm|aarch64/i ? "aarch64-w64-mingw32" : "x86_64-w64-mingw32"
+  end
+  bindgen_args << "--target=#{triple}"
 end
 combined = bindgen_args.reject(&:empty?).join(" ")
 unless combined.empty?
