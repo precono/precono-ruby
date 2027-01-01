@@ -5,7 +5,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: [main, "pkg/*", "feat/ruby-4-1-core-0-1-9"]
+    branches: [main, "pkg/*"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
