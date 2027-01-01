@@ -491,6 +491,10 @@ Run the specs:
 
   bundle exec rspec
 
+The gem ships RBS type signatures in +sig/precono.rbs+. Validate them with:
+
+  bundle exec rbs -I sig validate
+
 Build the gem:
 
   gem build precono.gemspec

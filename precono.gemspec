@@ -27,7 +27,7 @@ Gem::Specification.new do |spec|
     "rubygems_mfa_required" => "true"
   }
 
-  spec.files = Dir.glob("{bin,lib,precono-schema/schema}/**/*").select { |path| File.file?(path) } + %w[
+  spec.files = Dir.glob("{bin,lib,sig,precono-schema/schema}/**/*").select { |path| File.file?(path) } + %w[
     HISTORY.md
     LICENSE
     README.adoc
@@ -42,5 +42,6 @@ Gem::Specification.new do |spec|
 
   spec.add_development_dependency "rake", ">= 13.0"
   spec.add_development_dependency "rspec", ">= 3.12"
+  spec.add_development_dependency "rbs", ">= 3.0"
   spec.add_development_dependency "rubocop", ">= 1.0"
 end
