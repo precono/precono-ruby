@@ -1,5 +1,13 @@
 # History
 
+## 0.1.10 (2027-01-01)
+
+* Ship the ruby-platform gem without an install-time native build, restoring
+  the stdlib-only pure-Ruby implementation for source installs so platforms
+  without cargo, make, or Ruby headers (such as minimal Alpine images) install
+  without failure. The Magnus extension remains available for local
+  `rake compile` builds and native platform gems.
+
 ## 0.1.9 (2027-01-01)
 
 * Select the matching GNU Rust target automatically on MinGW Ruby installs,
