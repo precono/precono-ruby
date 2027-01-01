@@ -1,5 +1,12 @@
 # History
 
+## 0.1.11 (2027-01-01)
+
+* Publish precompiled native platform gems for Linux (x86_64/aarch64, GNU
+  libc and musl), macOS (arm64/x86_64) and Windows (x64/arm64 UCRT), carrying
+  the Magnus extension for Ruby 3.1 through 4.0. The loader probes the Ruby
+  ABI directory first; the ruby-platform gem stays pure Ruby.
+
 ## 0.1.10 (2027-01-01)
 
 * Ship the ruby-platform gem without an install-time native build, restoring

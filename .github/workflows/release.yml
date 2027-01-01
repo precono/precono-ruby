@@ -7,7 +7,66 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  gems:
+    uses: ./.github/workflows/gem-build.yml
+
+  publish:
+    needs: gems
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: cross-gem-*
+          merge-multiple: true
+          path: pkg/
+      - name: Verify every expected platform gem is present
+        run: |
+          set -e
+          version="$(ruby -Ilib -rprecono/version -e 'print Precono::VERSION')"
+          ls -la pkg/
+          test -f "pkg/precono-${version}.gem"
+          for platform in x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-musl aarch64-linux-musl \
+                          arm64-darwin x86_64-darwin x64-mingw-ucrt aarch64-mingw-ucrt; do
+            test -f "pkg/precono-${version}-${platform}.gem" || {
+              echo "::error::missing platform gem for ${platform}"
+              exit 1
+            }
+          done
+          ruby .github/scripts/assert_platform_gem.rb pkg/precono-*.gem
+          ruby -rrubygems/package -e '
+            spec = Gem::Package.new(ARGV[0]).spec
+            abort "source gem must not build an extension" unless spec.extensions.empty?
+            abort "source gem must have no runtime dependencies" unless spec.runtime_dependencies.empty?
+            puts "source gem: #{File.basename(ARGV[0])}"
+          ' "pkg/precono-${version}.gem"
+      - name: Configure RubyGems credentials for Trusted Publishing
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+      - name: Push gems to RubyGems
+        working-directory: pkg
+        run: |
+          set +e
+          final_exit=0
+          for gem_file in *.gem; do
+            echo "Pushing $gem_file..."
+            gem push "$gem_file" 2>&1 | tee push.out
+            gemerr=${PIPESTATUS[0]}
+            if [ "$gemerr" -ne 0 ]; then
+              if grep -q "Repushing of gem" push.out; then
+                echo "Gem already pushed, continuing..."
+              else
+                echo "::error::Failed to push $gem_file (exit code: $gemerr)"
+                final_exit=$gemerr
+              fi
+            fi
+          done
+          exit $final_exit
+
+  github-release:
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -17,12 +76,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
-      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          ruby-version: "4.0"
-          bundler-cache: true
-      - name: Publish to RubyGems
-        uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1
+          pattern: cross-gem-*
+          merge-multiple: true
+          path: pkg/
       - name: Generate SBOM, checksums and stage release assets
         run: |
           mkdir -p release-assets
