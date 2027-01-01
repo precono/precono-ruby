@@ -1,5 +1,45 @@
 # History
 
+## 0.1.7 (2026-12-31)
+
+* Embed the Precono schema documents in the gem so `require "precono"` never
+  reads files at load time.
+
+## 0.1.6 (2026-12-30)
+
+* Add `Precono.from_sarif` for SARIF 2.1.0 ingestion.
+
+## 0.1.5 (2026-12-30)
+
+* Wave-3 runtime contract: federation helpers, fix applier, agent context,
+  schema migration from 0.1/0.2 and CI-native outputs.
+* YARD API documentation job, supply-chain hardening and property fuzz
+  invariants.
+
+## 0.1.4 (2026-12-30)
+
+* Implement Precono schema 0.3.0.
+* CLI `schema` and `version` commands, envelope-first document dispatch,
+  `SECURITY.md` and fuzz smoke tests.
+* RFC 8785 double semantics for integers beyond 2^53; include
+  `precono-schema/manifest.json` in the gem.
+
+## 0.1.3 (2026-12-29)
+
+* Add JSONL stream helpers and the `precono` CLI (`validate`, `canonicalize`).
+* Validate `Location` extension fields.
+
+## 0.1.2 (2026-12-29)
+
+* Implement schema 0.2: abstract `Location`, JSON-LD keywords and canonical
+  JSON.
+* Package the gem on CI and attach it to the GitHub release.
+
+## 0.1.1 (2026-12-29)
+
+* Support Ruby 3.1 with a `Data.define` shim.
+* Add the trusted-publishing release workflow and Rake release task.
+
 ## 0.1.0 (2026-12-29)
 
 * Initial release: the Precono Ruby runtime for schema 0.1.0.
