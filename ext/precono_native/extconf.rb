@@ -12,20 +12,31 @@ create_rust_makefile("precono/precono_native")
 def precono_windows_include_dir
   return nil unless RbConfig::CONFIG["host_os"] =~ /mingw|mswin/i
 
+  roots = []
+  roots << File.join(ENV["RI_DEVKIT"], "ucrt64", "include") if ENV["RI_DEVKIT"]
+  roots << File.join(ENV["RI_DEVKIT"], "mingw64", "include") if ENV["RI_DEVKIT"]
+  prefix = RbConfig::CONFIG["prefix"].to_s
+  roots << File.join(prefix, "msys64", "ucrt64", "include")
+  roots << File.join(prefix, "msys64", "mingw64", "include")
+  found = roots.find { |dir| File.exist?(File.join(dir, "strings.h")) }
+  return found if found
+
   cc = RbConfig::CONFIG["CC"].to_s.split.first
+  return nil unless cc
+
+  exe = RbConfig::CONFIG["EXEEXT"].to_s
+  names = [cc, "#{cc}#{exe}", "gcc#{exe}", "gcc.exe", "x86_64-w64-mingw32-gcc#{exe}",
+           "x86_64-w64-mingw32-gcc.exe"].compact.uniq
   candidates = []
-  if cc
-    if cc.include?("/") || cc.include?("\\")
-      candidates << cc
-    else
-      ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).each do |dir|
-        candidates << File.join(dir, cc)
-        candidates << File.join(dir, "gcc.exe")
-      end
-    end
+  if cc.include?("/") || cc.include?("\\")
+    candidates << cc
+    candidates << "#{cc}#{exe}" unless cc.end_with?(exe)
+  end
+  ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).each do |dir|
+    names.each { |name| candidates << File.join(dir, name) }
   end
   candidates.find do |path|
-    next false unless File.file?(path) && File.executable?(path)
+    next false unless File.file?(path)
 
     include_dir = File.expand_path("../include", File.dirname(path))
     File.exist?(File.join(include_dir, "strings.h")) ? include_dir : false
