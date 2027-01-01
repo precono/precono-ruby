@@ -3,6 +3,38 @@
 require "mkmf"
 require "rb_sys/mkmf"
 
+# RubyInstaller builds Ruby with MinGW, while rustup's default Windows host
+# toolchain targets MSVC. rb-sys rejects that ABI mismatch, so select the
+# matching GNU target unless the caller configured one explicitly, and make
+# sure the rustup target is installed for source installs.
+def precono_windows_rust_target
+  return nil unless RbConfig::CONFIG["host_os"] =~ /mingw/i
+
+  if RbConfig::CONFIG["host_cpu"].to_s =~ /arm|aarch64/i || RUBY_PLATFORM =~ /aarch64|arm64/i
+    "aarch64-pc-windows-gnullvm"
+  else
+    "x86_64-pc-windows-gnu"
+  end
+end
+
+def precono_ensure_rust_target(target)
+  installed = IO.popen(["rustup", "target", "list", "--installed"], err: [:child, :out], &:read)
+  return unless $?.success?
+  return if installed.lines.map(&:strip).include?(target)
+
+  output = IO.popen(["rustup", "target", "add", target], err: [:child, :out], &:read)
+  puts output
+  warn "precono: could not add Rust target #{target}; install it with `rustup target add #{target}`" unless $?.success?
+rescue SystemCallError
+  nil
+end
+
+windows_rust_target = precono_windows_rust_target
+if windows_rust_target && ENV["CARGO_BUILD_TARGET"].to_s.empty? && ENV["RUST_TARGET"].to_s.empty?
+  ENV["CARGO_BUILD_TARGET"] = windows_rust_target
+  precono_ensure_rust_target(windows_rust_target)
+end
+
 create_rust_makefile("precono/precono_native")
 
 # bindgen parses Ruby headers with libclang. Some Ruby builds (3.2 headers on
