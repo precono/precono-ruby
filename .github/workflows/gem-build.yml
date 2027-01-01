@@ -5,7 +5,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: [main, "pkg/*", "feat/precompiled-platform-gems"]
+    branches: [main, "pkg/*"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
