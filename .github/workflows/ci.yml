@@ -84,7 +84,7 @@ jobs:
             spec = Gem::Specification.load("precono.gemspec")
             abort "expected platform ruby" unless spec.platform == Gem::Platform::RUBY
             abort "missing native extension" unless spec.extensions == ["ext/precono_native/extconf.rb"]
-            abort "unexpected runtime dependencies" unless spec.runtime_dependencies.empty?
+            abort "unexpected runtime dependencies" unless spec.runtime_dependencies.map(&:name) == ["rb_sys"]
             abort "schema missing from gem" unless spec.files.any? { |f| f.end_with?("precono-schema/schema/enums.json") }
             abort "RBS signatures missing from gem" unless spec.files.include?("sig/precono.rbs")
             abort "native crate missing from gem" unless spec.files.include?("ext/precono_native/Cargo.toml")
@@ -92,7 +92,7 @@ jobs:
           '
       - name: Install the built gem in a clean GEM_HOME and smoke-test the Rust core
         run: |
-          GEM_HOME="$RUNNER_TEMP/gem" gem install --no-document --local precono-*.gem
+          GEM_HOME="$RUNNER_TEMP/gem" GEM_PATH="$RUNNER_TEMP/gem" gem install --no-document ./precono-*.gem
           GEM_HOME="$RUNNER_TEMP/gem" \
           GEM_PATH="$RUNNER_TEMP/gem" \
           ruby -e '

@@ -53,8 +53,8 @@ The name comes from Latin _praeco_ — herald.
 * Rust core via Magnus: validation and RFC 8785 canonical JSON are executed
   by the native extension built from +precono-rs+, so Ruby shares one engine
   with the Python, TypeScript and Go runtimes. Ruby-side value objects stay
-  stdlib-only (+json+, +digest+, +time+, +optparse+), with no Ruby runtime
-  dependencies.
+  stdlib-only (+json+, +digest+, +time+, +optparse+); the only gem dependency
+  is +rb_sys+, used to compile the native extension at install time.
 * Newline-delimited JSON helpers (+to_jsonl+ / +from_jsonl+) for diagnostic
   and log-event streams, and a +precono+ command-line tool (+validate+,
   +canonicalize+, +collect+, +fix+, +migrate+).
@@ -508,7 +508,8 @@ Build the gem:
 
 The gem ships a Magnus native extension (+ext/precono_native+, built with
 +rb_sys+/+rake-compiler+) linked against the Rust Precono core. It declares
-no Ruby runtime dependencies and +spec.platform+ is +Gem::Platform::RUBY+, so
+one install-time dependency (+rb_sys+, for the native extension build) and
++spec.platform+ is +Gem::Platform::RUBY+, so
 +gem build precono.gemspec+ produces a source gem that compiles the extension
 on install; a Rust toolchain (+cargo+) is therefore required when installing
 the source gem. When the extension has not been built (for example a plain
