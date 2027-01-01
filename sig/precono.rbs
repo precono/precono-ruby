@@ -1044,3 +1044,19 @@ module Precono
     def to_h: () -> untyped
   end
 end
+
+module Precono
+  # Magnus-backed native core compiled from precono-rs.
+  module Native
+    LOADED: bool
+
+    def self.validate: (::String target, ::String value_json) -> ::String
+    def self.validate_profile: (::String value_json) -> ::String
+    def self.validate_with_registry: (::String target, ::String value_json, ::String profiles_json, bool strict) -> ::String
+    def self.canonical_json: (::String value_json) -> ::String
+    def self.schema_document: (::String name) -> ::String
+    def self.schema_targets: () -> ::Array[::String]
+    def self.enum_values: (::String name) -> ::Array[::String]
+    def self.schema_version: () -> ::String
+  end
+end

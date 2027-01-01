@@ -3,3 +3,7 @@
 vendor/bundle/
 Gemfile.lock
 .DS_Store
+/target/
+/tmp/
+/lib/precono/precono_native.*
+/ext/*/target/
