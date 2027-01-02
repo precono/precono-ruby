@@ -63,7 +63,7 @@ jobs:
               fi
             fi
           done
-          exit $final_exit
+          exit "$final_exit"
 
   github-release:
     needs: publish
