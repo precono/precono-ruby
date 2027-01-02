@@ -1,5 +1,12 @@
 # History
 
+## 0.3.0 (2027-01-02)
+
+* Align the Ruby runtime version with Precono engine 0.3 using the
+  `engine.major.engine.minor.runtime.patch` scheme (runtime patch 0).
+* Build the Magnus extension against Precono core 0.3.0.
+
+
 ## 0.1.12 (2027-01-01)
 
 * Build the Magnus extension against Precono core 0.1.9.
