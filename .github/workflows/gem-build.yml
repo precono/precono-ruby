@@ -4,8 +4,9 @@ name: Build gems
 on:
   workflow_call:
   workflow_dispatch:
+  # Main-branch changes are covered by ci.yml; releases call this workflow.
   push:
-    branches: [main, "pkg/*"]
+    branches: ["pkg/*"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
