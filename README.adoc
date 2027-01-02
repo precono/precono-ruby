@@ -9,6 +9,8 @@ This gem is the Ruby runtime: frozen value objects for
 validated against the schema-driven JSON Schema contract (schema 0.3.0) by a
 +Magnus+ native extension compiled from the Rust +precono-rs+ core.
 
+The Ruby runtime claims the +core+ conformance class.
+
 The name comes from Latin _praeco_ — herald.
 
 == Features
